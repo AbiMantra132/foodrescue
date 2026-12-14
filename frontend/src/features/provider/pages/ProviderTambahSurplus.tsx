@@ -4,18 +4,14 @@ import {
   Utensils,
   ShieldCheck,
   CheckCircle,
-  Headphones,
   MessageCircle,
   Image as ImageIcon,
   RefreshCw,
   Trash2,
   Upload,
-  ChevronRight,
 } from 'lucide-react';
 import { useProvider } from '../ProviderContext';
-
-const DEFAULT_PHOTO_URL = 'https://images.unsplash.com/photo-1543339308-43e59d6b73a6?w=400&q=80';
-const DEFAULT_PHOTO_NAME = 'foto_makanan/batch-sahid-202410-09.jpg';
+import { ModalShell } from '../../../components/ui/ModalShell';
 
 type Category = 'matang' | 'mentah';
 
@@ -24,32 +20,48 @@ interface FormState {
   asal: string;
   berat: string;
   kondisi: string;
+  pickupDeadline: string;
+}
+
+function defaultDeadlineValue(): string {
+  const dt = new Date(Date.now() + 4 * 60 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
 }
 
 export default function ProviderTambahSurplus() {
   const navigate = useNavigate();
-  const { addSurplus } = useProvider();
+  const { addSurplus, setIsChatOpen } = useProvider();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [form, setForm] = useState<FormState>({ nama: '', asal: '', berat: '', kondisi: '' });
+  const [form, setForm] = useState<FormState>({
+    nama: '',
+    asal: '',
+    berat: '',
+    kondisi: '',
+    pickupDeadline: defaultDeadlineValue(),
+  });
   const [category, setCategory] = useState<Category>('matang');
   const [charCount, setCharCount] = useState(0);
-  const [photoUrl, setPhotoUrl] = useState(DEFAULT_PHOTO_URL);
-  const [photoName, setPhotoName] = useState(DEFAULT_PHOTO_NAME);
-  const [errors, setErrors] = useState<Partial<FormState & { photo: string }>>({});
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [photoName, setPhotoName] = useState('');
+  const [errors, setErrors] = useState<Partial<FormState & { photo: string; submit: string }>>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [toast, setToast] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
 
   function handleNamaChange(e: React.ChangeEvent<HTMLInputElement>) {
     const val = e.target.value.slice(0, 150);
-    setForm(f => ({ ...f, nama: val }));
+    setForm((f) => ({ ...f, nama: val }));
     setCharCount(val.length);
-    if (val) setErrors(err => ({ ...err, nama: undefined }));
+    if (val) setErrors((err) => ({ ...err, nama: undefined }));
   }
 
   function handleChange(field: keyof FormState) {
     return (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      setForm(f => ({ ...f, [field]: e.target.value }));
-      if (e.target.value) setErrors(err => ({ ...err, [field]: undefined }));
+      setForm((f) => ({ ...f, [field]: e.target.value }));
+      if (e.target.value) setErrors((err) => ({ ...err, [field]: undefined }));
     };
   }
 
@@ -58,20 +70,21 @@ export default function ProviderTambahSurplus() {
     if (!file) return;
     const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
     if (!allowedTypes.includes(file.type)) {
-      setErrors(err => ({ ...err, photo: 'Format harus JPG, PNG, atau WebP.' }));
+      setErrors((err) => ({ ...err, photo: 'Gunakan foto JPG, PNG, atau WebP.' }));
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setErrors(err => ({ ...err, photo: 'Ukuran file maksimal 5 MB.' }));
+    if (file.size > 2 * 1024 * 1024) {
+      setErrors((err) => ({ ...err, photo: 'Ukuran file maksimal 2 MB.' }));
       return;
     }
-    setErrors(err => ({ ...err, photo: undefined }));
+    setErrors((err) => ({ ...err, photo: undefined }));
+    setSelectedFile(file);
     setPhotoName(file.name);
-    const url = URL.createObjectURL(file);
-    setPhotoUrl(url);
+    setPhotoUrl(URL.createObjectURL(file));
   }
 
   function handleRemovePhoto() {
+    setSelectedFile(null);
     setPhotoUrl('');
     setPhotoName('');
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -79,420 +92,394 @@ export default function ProviderTambahSurplus() {
 
   function validate(): boolean {
     const newErrors: typeof errors = {};
-    if (!form.nama) newErrors.nama = 'Nama makanan wajib diisi.';
-    if (!form.asal) newErrors.asal = 'Asal surplus wajib diisi.';
-    if (!form.berat) newErrors.berat = 'Berat makanan wajib diisi.';
-    if (!form.kondisi) newErrors.kondisi = 'Kondisi penyimpanan wajib diisi.';
+    if (!form.nama.trim()) newErrors.nama = 'Nama makanan wajib diisi.';
+    if (!form.asal.trim()) newErrors.asal = 'Asal surplus wajib diisi.';
+    if (!form.berat || Number(form.berat) <= 0)
+      newErrors.berat = 'Berat makanan harus lebih dari 0 kg.';
+    if (!form.kondisi.trim()) newErrors.kondisi = 'Kondisi penyimpanan wajib diisi.';
+    if (!form.pickupDeadline || new Date(form.pickupDeadline).getTime() <= Date.now()) {
+      newErrors.pickupDeadline = 'Pilih batas pengambilan setelah waktu sekarang.';
+    }
+    if (!selectedFile) newErrors.photo = 'Foto makanan wajib diunggah.';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   }
 
-  function handlePublish() {
-    if (!validate()) return;
-    addSurplus({
-      name: form.nama,
-      category: category === 'matang' ? 'Makanan Matang' : 'Bahan Mentah',
-      categoryFilter: category === 'matang' ? 'makanan-hangat' : 'bahan-mentah',
-      quantity: parseFloat(form.berat) || 1,
-      unit: 'Kg',
-      status: 'menunggu-verifikasi',
-      deadline: '20:00 WIB',
-      temperature: category === 'matang' ? '>60°C Hangat' : '<10°C',
-      source: form.asal,
-      description: form.kondisi,
-      photo: photoUrl || DEFAULT_PHOTO_URL,
+  async function handlePublish() {
+    if (!validate() || !selectedFile || isSubmitting) return;
+
+    setIsSubmitting(true);
+    setErrors((err) => ({ ...err, submit: undefined }));
+
+    const formattedDeadline = new Date(form.pickupDeadline).toISOString();
+
+    const result = await addSurplus({
+      nama: form.nama.trim(),
+      description: form.kondisi.trim(),
+      kategori: category === 'matang' ? 'makanan_matang' : 'bahan_mentah',
+      source_waste: form.asal.trim(),
+      berat: parseFloat(form.berat),
+      pickup_deadline: formattedDeadline,
+      foto_makanan: selectedFile,
     });
+
+    setIsSubmitting(false);
+
+    if (!result.success) {
+      setErrors((err) => ({ ...err, submit: result.message || 'Donasi gagal dikirim.' }));
+      return;
+    }
+
     setToast(true);
     setTimeout(() => {
       setToast(false);
       navigate('/provider/surplus');
-    }, 1500);
+    }, 1000);
   }
-
-  function handleCancel() {
-    if (window.confirm('Batalkan pengisian form? Data yang diisi akan hilang.')) {
-      navigate('/provider/surplus');
-    }
-  }
-
-  const inputCls = (err?: string) =>
-    `w-full h-14 px-4 bg-[#F9FAFB] border ${err ? 'border-red-400' : 'border-[#E5E7EB]'} rounded-xl text-sm text-[#0F172A] placeholder-[#9CA3AF] focus:outline-none focus:ring-2 ${err ? 'focus:ring-red-300' : 'focus:ring-[#15803D]/25'} focus:border-[#15803D] transition`;
 
   return (
-    <div className="min-h-screen bg-[#F8F8FD]">
-      {/* Toast */}
+    <div className="mx-auto max-w-7xl space-y-6 p-4 pb-28 sm:p-6">
       {toast && (
-        <div className="fixed top-4 right-4 z-50 bg-[#15803D] text-white px-5 py-3 rounded-xl shadow-lg text-sm font-semibold flex items-center gap-2">
-          <CheckCircle className="w-4 h-4" />
-          Surplus berhasil dipublikasikan!
+        <div
+          role="status"
+          className="motion-enter fixed top-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-[#166534] bg-[#15803d] px-5 py-3 text-sm font-semibold text-white shadow-lg"
+        >
+          <CheckCircle className="size-4" aria-hidden="true" />
+          <span>Donasi dikirim untuk verifikasi.</span>
         </div>
       )}
 
-      <div className="p-6 pb-28">
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-1.5 text-xs text-[#64748B] mb-4">
-          <span className="flex items-center gap-1">🗄 Surplus Saya</span>
-          <span>/</span>
-          <span className="text-[#15803D] font-semibold">Tambah Surplus Baru</span>
-        </nav>
-
-        {/* Page heading */}
-        <div className="flex items-start justify-between gap-4 mb-6 flex-wrap">
-          <div>
-            <h1 className="text-2xl font-bold text-[#0F172A] leading-tight font-['Plus_Jakarta_Sans',sans-serif]">
-              Tambah Surplus<br />Makanan
-            </h1>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={handleCancel}
-              className="flex items-center gap-1.5 border border-[#E5E7EB] bg-white text-[#64748B] rounded-xl px-4 py-2 text-sm font-medium hover:bg-gray-50 transition-colors"
-            >
-              ✕ Batal
-            </button>
-            <button
-              onClick={handlePublish}
-              className="flex items-center gap-1.5 bg-[#15803D] text-white rounded-xl px-4 py-2 text-sm font-semibold hover:bg-[#166534] transition-colors"
-            >
-              ⬆ Publikasikan
-            </button>
-          </div>
+      <ModalShell
+        open={confirmCancelOpen}
+        onClose={() => setConfirmCancelOpen(false)}
+        titleId="confirm-cancel-form"
+        maxWidthClass="max-w-sm"
+      >
+        <h3 id="confirm-cancel-form" className="font-heading text-base font-bold text-[#0f172a]">
+          Batalkan Pengisian Form?
+        </h3>
+        <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
+          Data yang sudah diisi pada halaman ini tidak akan disimpan.
+        </p>
+        <div className="mt-5 flex gap-2.5">
+          <button
+            type="button"
+            onClick={() => setConfirmCancelOpen(false)}
+            className="rescue-action rescue-action-secondary flex-1"
+          >
+            Lanjutkan Isi
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/provider/surplus')}
+            className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700"
+          >
+            Ya, Batalkan
+          </button>
         </div>
+      </ModalShell>
 
-        {/* 2-column layout */}
-        <div className="flex gap-6 items-start">
-          {/* LEFT COLUMN (2/3) */}
-          <div className="flex-[2] min-w-0 flex flex-col gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#e6e4dd] pb-5">
+        <div>
+          <p className="text-xs font-semibold text-[#475569]">Surplus Saya / Tambah Baru</p>
+          <h1 className="font-heading mt-0.5 text-2xl font-extrabold tracking-tight text-[#0f172a]">
+            Tambah Surplus Makanan
+          </h1>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setConfirmCancelOpen(true)}
+            className="rescue-action rescue-action-secondary"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            onClick={handlePublish}
+            disabled={isSubmitting}
+            className="rescue-action rescue-action-primary motion-action disabled:opacity-50"
+          >
+            {isSubmitting ? 'Menyimpan...' : 'Publikasikan'}
+          </button>
+        </div>
+      </div>
 
-            {/* CARD 1: Informasi Pangan */}
-            <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-6">
-              <div className="flex items-center gap-3 mb-2">
-                <div className="w-9 h-9 rounded-xl bg-[#EEF0FF] flex items-center justify-center shrink-0">
-                  <Utensils className="w-5 h-5 text-[#4F46E5]" />
-                </div>
-                <h2 className="text-base font-bold text-[#0F172A]">Informasi Pangan</h2>
-              </div>
-              <p className="text-xs text-[#64748B] mb-5 leading-relaxed">
-                Lengkapi detail surplus makanan untuk verifikasi standar higienitas dan penjadwalan kurir penjemputan mitra.
-              </p>
+      {errors.submit && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-700">
+          {errors.submit}
+        </div>
+      )}
 
-              {/* Nama Makanan */}
-              <div className="mb-5">
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-sm font-semibold text-[#0F172A]">
-                    Nama Makanan <span className="text-red-500">*</span>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="space-y-5 lg:col-span-8">
+          <section className="portal-surface p-6">
+            <div className="mb-2 flex items-center gap-3">
+              <span className="grid size-9 place-items-center rounded-lg bg-[#ecfdf3] text-[#15803d]">
+                <Utensils className="size-4.5" aria-hidden="true" />
+              </span>
+              <h2 className="font-heading text-base font-bold text-[#0f172a]">Informasi Pangan</h2>
+            </div>
+            <p className="mb-5 text-xs leading-relaxed text-[#475569]">
+              Lengkapi detail surplus makanan untuk verifikasi dan pengambilan oleh lembaga pengelola.
+            </p>
+
+            <div className="space-y-5">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label htmlFor="nama-makanan" className="text-sm font-semibold text-[#0f172a]">
+                    Nama Makanan *
                   </label>
-                  <span className="text-xs text-[#64748B]">{charCount} / 150</span>
+                  <span className="text-xs text-[#64748b] tabular-nums">{charCount} / 150</span>
                 </div>
                 <input
+                  id="nama-makanan"
                   type="text"
                   value={form.nama}
                   onChange={handleNamaChange}
                   maxLength={150}
-                  placeholder="Contoh: Nasi Kotak Ayam Panggang Madu, Roti Croissant & Viennoiserie"
-                  className={inputCls(errors.nama)}
+                  placeholder="Contoh: Nasi Kotak Ayam Panggang, Roti Pastry Sarapan"
+                  className={`portal-input ${errors.nama ? 'border-rose-500' : ''}`}
                 />
-                {errors.nama ? (
-                  <p className="text-xs text-red-500 mt-1">{errors.nama}</p>
-                ) : (
-                  <p className="text-xs text-[#64748B] mt-1">Tuliskan nama hidangan atau bahan makanan secara spesifik beserta variannya.</p>
-                )}
+                {errors.nama && <p className="mt-1 text-xs text-rose-600">{errors.nama}</p>}
               </div>
 
-              {/* Kategori Surplus */}
-              <div className="mb-5">
-                <label className="text-sm font-semibold text-[#0F172A] block mb-2">
-                  Kategori Surplus <span className="text-red-500">*</span>
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  {/* Makanan Matang */}
-                  <button
-                    type="button"
-                    onClick={() => setCategory('matang')}
-                    className={`flex items-start gap-3 p-4 rounded-xl border-2 text-left transition-all ${
-                      category === 'matang'
-                        ? 'border-[#15803D] bg-[#EEF0FF]'
-                        : 'border-[#E5E7EB] bg-white hover:border-gray-300'
-                    }`}
-                  >
-                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 ${category === 'matang' ? 'border-[#15803D] bg-[#15803D]' : 'border-[#D1D5DB] bg-white'}`}>
-                      {category === 'matang' && <span className="w-2 h-2 rounded-full bg-white inline-block" />}
-                    </div>
-                    <div>
-                      <div className="text-sm font-bold text-[#0F172A] flex items-center gap-1">
-                        🍽 Makanan Matang
-                      </div>
-                      <div className="text-xs text-[#64748B] mt-0.5">Siap konsumsi, higienis & terbungkus</div>
-                    </div>
-                  </button>
-
-                  {/* Bahan Mentah */}
-                  <button
-                    type="button"
-                    onClick={() => setCategory('mentah')}
-                    className={`flex items-start gap-3 p-4 rounded-xl border-2 text-left transition-all ${
-                      category === 'mentah'
-                        ? 'border-[#15803D] bg-[#EEF0FF]'
-                        : 'border-[#E5E7EB] bg-white hover:border-gray-300'
-                    }`}
-                  >
-                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 ${category === 'mentah' ? 'border-[#15803D] bg-[#15803D]' : 'border-[#D1D5DB] bg-white'}`}>
-                      {category === 'mentah' && <span className="w-2 h-2 rounded-full bg-white inline-block" />}
-                    </div>
-                    <div>
-                      <div className="text-sm font-bold text-[#0F172A] flex items-center gap-1">
-                        🥦 Bahan Mentah
-                      </div>
-                      <div className="text-xs text-[#64748B] mt-0.5">Sayur, buah, atau bahan segar yang masih layak olah</div>
-                    </div>
-                  </button>
+              <div>
+                <span className="mb-2 block text-sm font-semibold text-[#0f172a]">
+                  Kategori Surplus *
+                </span>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {[
+                    {
+                      key: 'matang' as const,
+                      title: 'Makanan Matang',
+                      desc: 'Siap konsumsi dalam wadah tertutup',
+                    },
+                    {
+                      key: 'mentah' as const,
+                      title: 'Bahan Mentah',
+                      desc: 'Sayur, buah, atau bahan segar layak olah',
+                    },
+                  ].map((option) => {
+                    const selected = category === option.key;
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        onClick={() => setCategory(option.key)}
+                        className={`flex items-start gap-3 rounded-xl border p-4 text-left transition-all ${
+                          selected
+                            ? 'border-[#15803d] bg-[#ecfdf3]'
+                            : 'border-[#e6e4dd] bg-white hover:bg-[#fcfbf8]'
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-2 ${
+                            selected ? 'border-[#15803d] bg-[#15803d]' : 'border-[#cbd5e1] bg-white'
+                          }`}
+                        >
+                          {selected && <span className="size-1.5 rounded-full bg-white" />}
+                        </span>
+                        <div>
+                          <div className="text-sm font-bold text-[#0f172a]">{option.title}</div>
+                          <div className="mt-0.5 text-xs text-[#475569]">{option.desc}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Two-column row: Asal & Berat */}
-              <div className="grid grid-cols-2 gap-4">
-                {/* Asal Surplus */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="text-sm font-semibold text-[#0F172A] block mb-1.5">
-                    Asal Surplus Makanan <span className="text-red-500">*</span>
+                  <label htmlFor="asal-surplus" className="mb-1.5 block text-sm font-semibold text-[#0f172a]">
+                    Asal Surplus Makanan *
                   </label>
                   <input
+                    id="asal-surplus"
                     type="text"
                     value={form.asal}
                     onChange={handleChange('asal')}
-                    placeholder="Contoh: Buffet Sarapan Hotel, Event Bal"
-                    className={inputCls(errors.asal)}
+                    placeholder="Contoh: Buffet sarapan, acara rapat"
+                    className={`portal-input ${errors.asal ? 'border-rose-500' : ''}`}
                   />
-                  {errors.asal ? (
-                    <p className="text-xs text-red-500 mt-1">{errors.asal}</p>
-                  ) : (
-                    <p className="text-xs text-[#64748B] mt-1">Contoh: Buffet breakfast, event banquet, atau sisa over-prep dapur.</p>
-                  )}
+                  {errors.asal && <p className="mt-1 text-xs text-rose-600">{errors.asal}</p>}
                 </div>
 
-                {/* Berat Makanan */}
                 <div>
-                  <label className="text-sm font-semibold text-[#0F172A] block mb-1.5">
-                    Berat Makanan <span className="text-red-500">*</span>
+                  <label htmlFor="berat-makanan" className="mb-1.5 block text-sm font-semibold text-[#0f172a]">
+                    Berat Makanan (Kg) *
                   </label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      value={form.berat}
-                      onChange={handleChange('berat')}
-                      placeholder="Contoh: 12.50"
-                      className={`${inputCls(errors.berat)} pr-14`}
-                      min="0"
-                      step="0.01"
-                    />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 bg-[#E5E7EB] text-[#64748B] text-xs font-semibold px-2.5 py-1 rounded-lg">
-                      Kg
-                    </span>
-                  </div>
-                  {errors.berat ? (
-                    <p className="text-xs text-red-500 mt-1">{errors.berat}</p>
-                  ) : (
-                    <p className="text-xs text-[#64748B] mt-1">Perkiraan total berat bersih donasi (minimal 1,00 kg untuk penjemputan gratis kurir).</p>
-                  )}
+                  <input
+                    id="berat-makanan"
+                    type="number"
+                    value={form.berat}
+                    onChange={handleChange('berat')}
+                    placeholder="Contoh: 12.5"
+                    className={`portal-input ${errors.berat ? 'border-rose-500' : ''}`}
+                    min="0"
+                    step="0.01"
+                  />
+                  {errors.berat && <p className="mt-1 text-xs text-rose-600">{errors.berat}</p>}
                 </div>
+              </div>
+
+              <div>
+                <label htmlFor="pickup-deadline" className="mb-1.5 block text-sm font-semibold text-[#0f172a]">
+                  Batas Waktu Pengambilan *
+                </label>
+                <input
+                  id="pickup-deadline"
+                  type="datetime-local"
+                  value={form.pickupDeadline}
+                  onChange={handleChange('pickupDeadline')}
+                  className={`portal-input ${errors.pickupDeadline ? 'border-rose-500' : ''}`}
+                />
+                {errors.pickupDeadline && (
+                  <p className="mt-1 text-xs text-rose-600">{errors.pickupDeadline}</p>
+                )}
               </div>
             </div>
+          </section>
 
-            {/* CARD 2: Kondisi Higienitas & Foto */}
-            <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-6">
-              <div className="flex items-center gap-3 mb-2">
-                <div className="w-9 h-9 rounded-xl bg-[#ECFDF5] flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-5 h-5 text-[#15803D]" />
-                </div>
-                <h2 className="text-base font-bold text-[#0F172A]">Kondisi Higienitas & Foto</h2>
-              </div>
-              <p className="text-xs text-[#64748B] mb-5 leading-relaxed">
-                Unggah foto kemasan asli dan kondisi makanan untuk verifikasi cepat oleh tim pengawas FoodRescue.
-              </p>
+          <section className="portal-surface p-6">
+            <div className="mb-2 flex items-center gap-3">
+              <span className="grid size-9 place-items-center rounded-lg bg-[#ecfdf3] text-[#15803d]">
+                <ShieldCheck className="size-4.5" aria-hidden="true" />
+              </span>
+              <h2 className="font-heading text-base font-bold text-[#0f172a]">
+                Kondisi Penyimpanan & Foto
+              </h2>
+            </div>
+            <p className="mb-5 text-xs leading-relaxed text-[#475569]">
+              Unggah foto kemasan asli untuk membantu admin meninjau kelayakan pangan.
+            </p>
 
-              {/* Kondisi & Informasi Penyimpanan */}
-              <div className="mb-5">
-                <label className="text-sm font-semibold text-[#0F172A] block mb-1.5">
-                  Kondisi & Informasi Penyimpanan <span className="text-red-500">*</span>
+            <div className="space-y-5">
+              <div>
+                <label htmlFor="kondisi-simpan" className="mb-1.5 block text-sm font-semibold text-[#0f172a]">
+                  Kondisi & Informasi Penyimpanan *
                 </label>
                 <textarea
+                  id="kondisi-simpan"
                   value={form.kondisi}
                   onChange={handleChange('kondisi')}
                   rows={4}
-                  placeholder="Deskripsikan kondisi makanan, suhu simpan, wadah, dan alergen..."
-                  className={`w-full px-4 py-3 bg-[#F9FAFB] border ${errors.kondisi ? 'border-red-400' : 'border-[#E5E7EB]'} rounded-xl text-sm text-[#0F172A] placeholder-[#9CA3AF] focus:outline-none focus:ring-2 ${errors.kondisi ? 'focus:ring-red-300' : 'focus:ring-[#15803D]/25'} focus:border-[#15803D] transition resize-none`}
+                  placeholder="Jelaskan kondisi makanan, suhu simpan, jenis wadah, dan catatan alergen..."
+                  className={`portal-input h-auto resize-none py-3 ${
+                    errors.kondisi ? 'border-rose-500' : ''
+                  }`}
                 />
-                {errors.kondisi ? (
-                  <p className="text-xs text-red-500 mt-1">{errors.kondisi}</p>
-                ) : (
-                  <p className="text-xs text-[#64748B] mt-1">Jelaskan suhu penyimpanan (chilled/frozen/ambient), batas aman konsumsi, serta potensi alergen (kacang, gluten, susu, dsb.).</p>
-                )}
+                {errors.kondisi && <p className="mt-1 text-xs text-rose-600">{errors.kondisi}</p>}
               </div>
 
-              {/* Foto Makanan */}
               <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-sm font-semibold text-[#0F172A]">
-                    Foto Makanan (Bukti Higienitas) <span className="text-red-500">*</span>
-                  </label>
-                  <span className="text-xs text-[#64748B]">JPG, PNG, WebP • Maks 5 MB</span>
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-[#0f172a]">Foto Makanan *</span>
+                  <span className="text-xs text-[#64748b]">JPG, PNG, WebP · Maks 2 MB</span>
                 </div>
 
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                  accept="image/jpeg,image/png,image/webp"
                   className="hidden"
                   onChange={handleFileChange}
                 />
 
                 {photoUrl ? (
-                  /* Photo preview state */
-                  <div className="border border-[#E5E7EB] rounded-xl bg-[#F9FAFB] p-4">
-                    <div className="flex gap-4 items-start">
-                      {/* Thumbnail */}
-                      <div className="relative shrink-0 rounded-xl overflow-hidden" style={{ width: 160, height: 120 }}>
-                        <img
-                          src={photoUrl}
-                          alt="Preview"
-                          className="w-full h-full object-cover"
-                        />
-                        <div className="absolute inset-0 bg-black/20 flex items-end justify-center pb-2">
-                          <span className="flex items-center gap-1 text-white text-xs font-semibold">
-                            <CheckCircle className="w-3.5 h-3.5" /> Pratinjau Foto
-                          </span>
+                  <div className="rounded-xl border border-[#e6e4dd] bg-[#fcfbf8] p-4">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                      <img
+                        src={photoUrl}
+                        alt="Pratinjau foto makanan"
+                        className="aspect-[4/3] w-full rounded-lg object-cover sm:w-44"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <ImageIcon className="size-4 shrink-0 text-[#64748b]" aria-hidden="true" />
+                          <span className="truncate text-xs font-medium text-[#0f172a]">{photoName}</span>
                         </div>
-                      </div>
-
-                      {/* Info */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-2 flex-wrap">
-                          <ImageIcon className="w-4 h-4 text-[#64748B] shrink-0" />
-                          <span className="text-xs text-[#0F172A] font-medium truncate">{photoName}</span>
-                          <span className="text-xs bg-[#DCFCE7] text-[#15803D] font-semibold px-2 py-0.5 rounded-full shrink-0">Siap</span>
-                        </div>
-
-                        <div className="flex items-center gap-2 mt-3 flex-wrap">
+                        <div className="mt-3 flex flex-wrap gap-2">
                           <button
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
-                            className="flex items-center gap-1.5 border border-[#15803D] text-[#15803D] text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-[#ECFDF5] transition-colors"
+                            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#15803d] px-3 text-xs font-semibold text-[#15803d] hover:bg-[#ecfdf3]"
                           >
-                            <RefreshCw className="w-3.5 h-3.5" /> Ganti Foto
+                            <RefreshCw className="size-3.5" aria-hidden="true" />
+                            <span>Ganti Foto</span>
                           </button>
                           <button
                             type="button"
                             onClick={handleRemovePhoto}
-                            className="flex items-center gap-1.5 border border-red-300 text-red-500 text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-red-50 transition-colors"
+                            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50"
                           >
-                            <Trash2 className="w-3.5 h-3.5" /> Hapus
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                            <span>Hapus</span>
                           </button>
                         </div>
                       </div>
                     </div>
                   </div>
                 ) : (
-                  /* Empty/dropzone state */
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className={`w-full border-2 border-dashed ${errors.photo ? 'border-red-400 bg-red-50' : 'border-[#D1D5DB] bg-[#F9FAFB]'} rounded-xl p-10 flex flex-col items-center gap-3 hover:border-[#15803D] hover:bg-[#ECFDF5] transition-colors group`}
+                    className={`flex w-full flex-col items-center gap-3 rounded-xl border-2 border-dashed p-10 transition-colors ${
+                      errors.photo
+                        ? 'border-rose-400 bg-rose-50'
+                        : 'border-[#d6d3cb] bg-[#fcfbf8] hover:border-[#15803d] hover:bg-[#ecfdf3]/50'
+                    }`}
                   >
-                    <div className="w-12 h-12 rounded-xl bg-[#EEF0FF] flex items-center justify-center group-hover:bg-[#DCFCE7] transition-colors">
-                      <Upload className="w-6 h-6 text-[#4F46E5] group-hover:text-[#15803D] transition-colors" />
-                    </div>
+                    <Upload className="size-6 text-[#15803d]" aria-hidden="true" />
                     <div className="text-center">
-                      <p className="text-sm font-semibold text-[#0F172A]">Klik atau seret foto ke sini</p>
-                      <p className="text-xs text-[#64748B] mt-1">JPG, PNG, WebP — Maksimal 5 MB</p>
+                      <p className="text-sm font-semibold text-[#0f172a]">Klik untuk unggah foto makanan</p>
+                      <p className="mt-1 text-xs text-[#475569]">JPG, PNG, WebP · Maks 2 MB</p>
                     </div>
                   </button>
                 )}
 
-                {errors.photo && (
-                  <p className="text-xs text-red-500 mt-1">{errors.photo}</p>
-                )}
+                {errors.photo && <p className="mt-1.5 text-xs text-rose-600">{errors.photo}</p>}
               </div>
             </div>
-          </div>
-
-          {/* RIGHT COLUMN (1/3) */}
-          <div className="w-72 shrink-0 flex flex-col gap-4">
-
-            {/* Card 1: Panduan Kepatuhan Pangan */}
-            <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-5">
-              <div className="flex items-start justify-between gap-2 mb-1">
-                <h3 className="text-sm font-bold text-[#0F172A]">Panduan Kepatuhan Pangan</h3>
-                <span className="text-xs bg-[#DCFCE7] text-[#15803D] font-semibold px-2 py-0.5 rounded-full shrink-0">Wajib</span>
-              </div>
-              <p className="text-xs text-[#15803D] font-medium mb-4">ISO 22000 & SOP FoodRescue</p>
-
-              <div className="flex flex-col gap-3">
-                {[
-                  { title: 'Kemasan Higienis', desc: 'Wadah food-grade tertutup rapat dan bersih.' },
-                  { title: 'Batas Konsumsi', desc: 'Makanan matang berjarak maksimal 4–6 jam dari waktu masak.' },
-                  { title: 'Kontrol Suhu', desc: 'Simpan di chiller (<4°C) atau penghangat sebelum diserahterimakan.' },
-                ].map(({ title, desc }) => (
-                  <div key={title} className="flex items-start gap-3 bg-[#EEF0FF] rounded-xl p-3">
-                    <div className="w-5 h-5 rounded-full bg-[#DCFCE7] flex items-center justify-center shrink-0 mt-0.5">
-                      <CheckCircle className="w-3.5 h-3.5 text-[#15803D]" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-semibold text-[#0F172A]">{title}</p>
-                      <p className="text-xs text-[#64748B] mt-0.5">{desc}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Card 2: Perlu Bantuan Form? */}
-            <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-5">
-              <div className="flex items-center gap-2 mb-2">
-                <div className="w-8 h-8 rounded-xl bg-[#FFF1E0] flex items-center justify-center shrink-0">
-                  <Headphones className="w-4 h-4 text-[#B45309]" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-[#0F172A]">Perlu Bantuan Form?</h3>
-                  <p className="text-[11px] text-[#15803D] font-semibold">● Tim Siaga Sedang Online</p>
-                </div>
-              </div>
-              <p className="text-xs text-[#64748B] mb-4 leading-relaxed">
-                Butuh bantuan penjemputan armada roda empat, kontainer berinsulasi dingin khusus (&gt;50 kg), atau penyesuaian jadwal serah terima? Tim siaga FoodRescue siap mendampingi.
-              </p>
-              <button className="w-full flex items-center justify-center gap-2 bg-[#15803D] text-white text-xs font-bold px-4 py-2.5 rounded-xl hover:bg-[#166534] transition-colors">
-                <MessageCircle className="w-4 h-4" />
-                Buka Chat Tim Siaga
-              </button>
-            </div>
-          </div>
+          </section>
         </div>
-      </div>
 
-      {/* Bottom Bar (sticky) */}
-      <div className="fixed bottom-0 left-0 right-0 z-10 bg-white border-t border-[#E5E7EB] px-6 py-3">
-        <div className="max-w-screen-xl mx-auto flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 text-xs text-[#64748B] font-medium">
-            <ShieldCheck className="w-4 h-4 text-[#15803D]" />
-            Protokol Logistik Terverifikasi
+        <aside className="space-y-4 lg:col-span-4">
+          <div className="portal-surface p-5">
+            <h3 className="font-heading text-sm font-bold text-[#0f172a]">Ketentuan Publikasi</h3>
+            <ul className="mt-3 space-y-2.5 text-xs leading-relaxed text-[#475569]">
+              <li className="flex items-start gap-2">
+                <CheckCircle className="mt-0.5 size-4 shrink-0 text-[#15803d]" aria-hidden="true" />
+                <span>Wadah makanan tertutup rapat dan higienis.</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle className="mt-0.5 size-4 shrink-0 text-[#15803d]" aria-hidden="true" />
+                <span>Batas waktu pengambilan diset lebih lambat dari waktu saat ini.</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle className="mt-0.5 size-4 shrink-0 text-[#15803d]" aria-hidden="true" />
+                <span>Foto memperlihatkan kondisi pangan dengan jelas.</span>
+              </li>
+            </ul>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="portal-surface p-5">
+            <h3 className="font-heading text-sm font-bold text-[#0f172a]">Asisten Percakapan</h3>
+            <p className="mt-1 mb-4 text-xs leading-relaxed text-[#475569]">
+              Anda juga dapat membuat draft donasi langsung lewat asisten percakapan.
+            </p>
             <button
-              onClick={handleCancel}
-              className="border border-[#E5E7EB] bg-white text-[#64748B] rounded-xl px-5 py-2 text-sm font-medium hover:bg-gray-50 transition-colors"
+              type="button"
+              onClick={() => setIsChatOpen(true)}
+              className="rescue-action rescue-action-primary motion-action w-full text-xs"
             >
-              Batal
-            </button>
-            <button
-              onClick={handlePublish}
-              className="flex items-center gap-2 bg-[#15803D] text-white rounded-xl px-5 py-2 text-sm font-semibold hover:bg-[#166534] transition-colors"
-            >
-              <CheckCircle className="w-4 h-4" />
-              Publikasikan
+              <MessageCircle className="size-4" aria-hidden="true" />
+              <span>Buka Asisten</span>
             </button>
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );
 }
-

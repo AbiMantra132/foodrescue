@@ -1,22 +1,21 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import {
   RotateCcw,
   Search,
   Check,
-  X,
   AlertTriangle,
   ShieldCheck,
-  Clock,
-  Building2,
-  CheckSquare,
-  Square,
-  ChevronDown,
 } from 'lucide-react';
-import { useAdmin, AdminQueueItem } from '../AdminContext';
+import { useAdmin } from '../AdminContext';
+import { ModalShell } from '../../../components/ui/ModalShell';
+import { DonationPhoto } from '../../../components/ui/DonationPhoto';
+import { LocationMap } from '../../../components/map/LocationMap';
 
 export function AdminVerifikasi() {
   const {
     queueList,
+    historyList,
+    loading,
     selectedItem,
     selectForInspection,
     toggleChecklist,
@@ -24,28 +23,26 @@ export function AdminVerifikasi() {
     rejectBatch,
     requestRevision,
     refreshQueue,
+    profile,
   } = useAdmin();
 
-  // Filter States
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<'Semua' | 'Menunggu' | 'Mendesak'>('Semua');
   const [visibleCount, setVisibleCount] = useState(4);
 
-  // Modal Tolak / Revisi
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState('Kemasan Rusak');
   const [rejectNotes, setRejectNotes] = useState('');
   const [rejectError, setRejectError] = useState<string | null>(null);
 
-  // Counts
   const antreanCount = queueList.length;
-  const mendesakCount = queueList.filter(q => q.isUrgent).length;
-  const menungguCount = queueList.filter(q => q.status === 'belum_diperiksa').length;
+  const mendesakCount = queueList.filter((q) => q.isUrgent).length;
+  const menungguCount = queueList.filter((q) => q.status === 'belum_diperiksa').length;
+  const approvedHistoryCount = historyList.filter((h) => h.status === 'disetujui').length;
 
-  // Filtered queue
   const filteredQueue = useMemo(() => {
-    return queueList.filter(item => {
-      const q = searchQuery.toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
+    return queueList.filter((item) => {
       const matchSearch =
         !q ||
         item.code.toLowerCase().includes(q) ||
@@ -62,11 +59,11 @@ export function AdminVerifikasi() {
 
   const displayedQueue = filteredQueue.slice(0, visibleCount);
 
-  // Check if current item's checklist is complete
-  const isChecklistComplete =
+  const isChecklistComplete = Boolean(
     selectedItem?.checklist.packaging &&
-    selectedItem?.checklist.visualAroma &&
-    selectedItem?.checklist.timeRemaining;
+      selectedItem?.checklist.visualAroma &&
+      selectedItem?.checklist.timeRemaining
+  );
 
   const handleApprove = () => {
     if (!selectedItem || !isChecklistComplete) return;
@@ -76,7 +73,7 @@ export function AdminVerifikasi() {
   const handleConfirmReject = () => {
     if (!selectedItem) return;
     if (!rejectNotes.trim()) {
-      setRejectError('Catatan verifikator wajib diisi.');
+      setRejectError('Isi catatan verifikasi.');
       return;
     }
     rejectBatch(selectedItem, rejectReason, rejectNotes);
@@ -97,424 +94,393 @@ export function AdminVerifikasi() {
     setRejectError(null);
   };
 
+  const checklistItems: Array<{
+    key: 'packaging' | 'visualAroma' | 'timeRemaining';
+    label: string;
+  }> = [
+    { key: 'packaging', label: 'Kemasan Rapat & Tersegel' },
+    { key: 'visualAroma', label: 'Kondisi Visual & Kelayakan Fisik Baik' },
+    { key: 'timeRemaining', label: 'Waktu Sisa Pengambilan Cukup (>2 Jam)' },
+  ];
+
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] font-['Plus_Jakarta_Sans',sans-serif] tracking-tight">
+    <div className="mx-auto max-w-7xl space-y-6">
+      <div className="flex flex-col justify-between gap-4 border-b border-[#e6e4dd] pb-5 sm:flex-row sm:items-center">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-[#0f172a]">
             Verifikasi Surplus
           </h1>
-          <span className="bg-[#FFF1E0] text-[#B45309] font-bold text-xs px-3 py-1 rounded-full">
+          <span className="rounded-md bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
             {antreanCount} Perlu Review
           </span>
         </div>
 
         <button
+          type="button"
           onClick={refreshQueue}
-          className="bg-[#EEF0FF] hover:bg-indigo-100 text-[#0F172A] font-semibold text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-2 transition-colors self-start sm:self-auto cursor-pointer shadow-xs"
+          className="rescue-action rescue-action-secondary motion-action self-start text-xs sm:self-auto"
         >
-          <RotateCcw className="w-3.5 h-3.5 text-[#4F46E5]" />
-          <span>Segarkan</span>
+          <RotateCcw className="size-3.5 text-[#15803d]" aria-hidden="true" />
+          <span>{loading ? 'Memuat...' : 'Segarkan'}</span>
         </button>
       </div>
 
-      {/* 3 Statistic Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* Antrean */}
-        <div className="bg-white rounded-2xl p-5 border border-[#E5E7EB] shadow-xs flex items-center justify-between">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="portal-surface flex items-center justify-between p-5">
           <div>
-            <div className="text-xs font-semibold text-[#64748B]">Antrean</div>
-            <div className="text-2xl font-extrabold text-[#0F172A] mt-1 font-['Plus_Jakarta_Sans',sans-serif]">
+            <div className="text-xs font-semibold text-[#475569]">Dalam Antrean</div>
+            <div className="mt-1 font-heading text-2xl font-extrabold text-[#0f172a]">
               {antreanCount} Batch
             </div>
           </div>
-          <span className="bg-[#FFF1E0] text-[#B45309] text-[11px] font-bold px-2.5 py-1 rounded-md">
-            {mendesakCount} Mendesak
+          <span className="rounded-md bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+            {mendesakCount} Prioritas
           </span>
         </div>
 
-        {/* Rata-rata Waktu SLA */}
-        <div className="bg-white rounded-2xl p-5 border border-[#E5E7EB] shadow-xs flex items-center justify-between">
+        <div className="portal-surface flex items-center justify-between p-5">
           <div>
-            <div className="text-xs font-semibold text-[#64748B]">Rata-rata Waktu SLA</div>
-            <div className="text-2xl font-extrabold text-[#15803D] mt-1 font-['Plus_Jakarta_Sans',sans-serif]">
-              12 Mnt
+            <div className="text-xs font-semibold text-[#475569]">Belum Diperiksa</div>
+            <div className="mt-1 font-heading text-2xl font-extrabold text-[#15803d]">
+              {menungguCount} Batch
             </div>
           </div>
-          <span className="bg-[#DCFCE7] text-[#15803D] text-[11px] font-bold px-2.5 py-1 rounded-md">
-            Target &lt;30 Mnt
+          <span className="rounded-md bg-[#ecfdf3] px-2.5 py-1 text-xs font-semibold text-[#166534]">
+            Siap Tinjau
           </span>
         </div>
 
-        {/* Selesai Hari Ini */}
-        <div className="bg-white rounded-2xl p-5 border border-[#E5E7EB] shadow-xs flex items-center justify-between">
+        <div className="portal-surface flex items-center justify-between p-5">
           <div>
-            <div className="text-xs font-semibold text-[#64748B]">Selesai Hari Ini</div>
-            <div className="text-2xl font-extrabold text-[#0F172A] mt-1 font-['Plus_Jakarta_Sans',sans-serif]">
-              24 Batch
+            <div className="text-xs font-semibold text-[#475569]">Total Direview</div>
+            <div className="mt-1 font-heading text-2xl font-extrabold text-[#0f172a]">
+              {historyList.length} Batch
             </div>
           </div>
-          <span className="bg-gray-100 text-[#64748B] text-[11px] font-bold px-2.5 py-1 rounded-md">
-            21 Disetujui
+          <span className="rounded-md bg-[#f5f4ed] px-2.5 py-1 text-xs font-semibold text-[#475569]">
+            {approvedHistoryCount} Disetujui
           </span>
         </div>
       </div>
 
-      {/* Filter Card */}
-      <div className="bg-white rounded-2xl p-4 border border-[#E5E7EB] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+      <div className="portal-surface flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center">
+        <div className="relative max-w-md flex-1">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#64748b]"
+            aria-hidden="true"
+          />
           <input
             type="text"
             value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Cari donasi atau mitra..."
-            className="w-full bg-[#F0F2FA] rounded-xl pl-10 pr-4 py-2 text-xs text-[#0F172A] focus:outline-hidden focus:ring-2 focus:ring-[#15803D]"
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari kode batch, makanan, atau mitra..."
+            className="portal-input pl-10 pr-4 text-xs"
           />
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
-          <button
-            onClick={() => setSelectedFilter('Semua')}
-            className={`px-3.5 py-1.5 rounded-full font-medium transition-colors ${
-              selectedFilter === 'Semua'
-                ? 'bg-[#15803D] text-white font-semibold shadow-xs'
-                : 'bg-[#F0F2FA] text-[#64748B] hover:text-[#0F172A]'
-            }`}
-          >
-            Semua
-          </button>
-          <button
-            onClick={() => setSelectedFilter('Menunggu')}
-            className={`px-3.5 py-1.5 rounded-full font-medium transition-colors ${
-              selectedFilter === 'Menunggu'
-                ? 'bg-[#15803D] text-white font-semibold shadow-xs'
-                : 'bg-[#F0F2FA] text-[#64748B] hover:text-[#0F172A]'
-            }`}
-          >
-            Menunggu ({menungguCount})
-          </button>
-          <button
-            onClick={() => setSelectedFilter('Mendesak')}
-            className={`px-3.5 py-1.5 rounded-full font-medium transition-colors ${
-              selectedFilter === 'Mendesak'
-                ? 'bg-[#15803D] text-white font-semibold shadow-xs'
-                : 'bg-[#F0F2FA] text-[#64748B] hover:text-[#0F172A]'
-            }`}
-          >
-            Mendesak ({mendesakCount})
-          </button>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {[
+            { id: 'Semua' as const, label: `Semua (${antreanCount})` },
+            { id: 'Menunggu' as const, label: `Menunggu (${menungguCount})` },
+            { id: 'Mendesak' as const, label: `Prioritas (${mendesakCount})` },
+          ].map((tab) => {
+            const active = selectedFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSelectedFilter(tab.id)}
+                className={`min-h-11 rounded-lg border px-3.5 font-semibold transition-colors ${
+                  active
+                    ? 'border-[#15803d] bg-[#15803d] text-white'
+                    : 'border-[#e6e4dd] bg-[#fcfbf8] text-[#475569] hover:border-[#cbc8bd] hover:text-[#0f172a]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* 2-Column Main Section */}
-      <div className="grid grid-cols-12 gap-6 items-start">
-        {/* Left Column: Queue List (8 cols) */}
-        <div className="col-span-12 lg:col-span-7 xl:col-span-7 space-y-4">
-          <div className="flex items-center justify-between text-xs px-1">
-            <span className="font-bold text-[#0F172A]">Daftar Antrean</span>
-            <span className="text-[#64748B]">
+      <div className="grid grid-cols-12 items-start gap-6">
+        <div className="col-span-12 space-y-4 lg:col-span-7">
+          <div className="flex items-center justify-between px-1 text-xs">
+            <span className="font-bold text-[#0f172a]">Daftar Antrean</span>
+            <span className="text-[#475569]">
               {displayedQueue.length} dari {filteredQueue.length}
             </span>
           </div>
 
           <div className="space-y-3.5">
-            {displayedQueue.map(item => {
+            {displayedQueue.map((item) => {
               const isSelected = selectedItem?.id === item.id;
               return (
-                <div
+                <article
                   key={item.id}
-                  onClick={() => selectForInspection(item)}
-                  className={`bg-white rounded-2xl p-4 sm:p-5 border transition-all cursor-pointer shadow-xs hover:shadow-sm ${
-                    isSelected ? 'border-[#15803D] ring-1 ring-[#15803D]' : 'border-[#E5E7EB]'
+                  className={`portal-surface motion-card p-4 sm:p-5 ${
+                    isSelected ? 'border-[#15803d] ring-1 ring-[#15803d]' : ''
                   }`}
                 >
-                  {/* Top Row: Code + Time */}
-                  <div className="flex items-center justify-between pb-2.5 border-b border-[#F1F5F9]">
+                  <div className="flex items-center justify-between border-b border-[#f1efe8] pb-2.5">
                     <span
-                      className={`font-mono font-bold text-xs ${
-                        isSelected ? 'text-[#15803D]' : 'text-[#0F172A]'
+                      className={`font-mono text-xs font-bold ${
+                        isSelected ? 'text-[#15803d]' : 'text-[#0f172a]'
                       }`}
                     >
                       {item.code}
                     </span>
                     <span
-                      className={`text-xs font-semibold px-2.5 py-0.5 rounded-md ${
+                      className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${
                         item.isRevision
-                          ? 'bg-[#FEE2E2] text-[#B91C1C]'
+                          ? 'bg-rose-50 text-rose-700'
                           : item.isUrgent
-                          ? 'bg-[#FFF1E0] text-[#B45309]'
-                          : 'bg-[#EEF0FF] text-[#4F46E5]'
+                          ? 'bg-amber-50 text-amber-800'
+                          : 'bg-[#ecfdf3] text-[#166534]'
                       }`}
                     >
                       {item.timeRemaining}
                     </span>
                   </div>
 
-                  {/* Body: Thumbnail + Details */}
-                  <div className="py-3 flex items-center gap-3.5">
-                    <img
-                      src={item.image}
-                      alt={item.title}
-                      className="w-16 h-16 rounded-xl object-cover shrink-0 border border-gray-100"
-                    />
+                  <div className="flex items-center gap-3.5 py-3">
+                    <div className="size-16 shrink-0 overflow-hidden rounded-xl border border-[#e6e4dd] bg-[#f5f4ed]">
+                      <DonationPhoto
+                        src={item.image}
+                        title={item.title}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
                     <div className="min-w-0 flex-1">
-                      <h3 className="font-bold text-sm text-[#0F172A] truncate leading-tight">
+                      <h2 className="truncate text-sm font-bold leading-tight text-[#0f172a]">
                         {item.title}
-                      </h3>
-                      <p className="text-xs text-[#64748B] mt-0.5 truncate">
-                        {item.partner} • {item.distance}
+                      </h2>
+                      <p className="mt-0.5 truncate text-xs text-[#475569]">
+                        {item.partner} · {item.distance}
                       </p>
-                      <div className="flex items-center gap-1.5 text-xs text-[#64748B] mt-1.5 flex-wrap">
-                        <span className="text-[#15803D] font-bold">{item.portionInfo}</span>
-                        <span>•</span>
-                        <span className={item.isRedPrice ? 'text-red-500 font-medium' : ''}>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-[#475569]">
+                        <span className="font-bold text-[#15803d]">{item.portionInfo}</span>
+                        <span>·</span>
+                        <span className={item.isRedPrice ? 'font-medium text-rose-700' : ''}>
                           {item.priceInfo}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Footer Bar */}
-                  <div className="pt-2.5 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
-                    <span
-                      className={`font-medium flex items-center gap-1.5 ${
-                        item.footerColor || 'text-[#64748B]'
-                      }`}
-                    >
+                  <div className="flex items-center justify-between border-t border-[#f1efe8] pt-2.5 text-xs">
+                    <span className={`flex items-center gap-1.5 font-medium ${item.footerColor || 'text-[#475569]'}`}>
                       {item.status === 'sedang_ditinjau' && (
-                        <span className="w-2 h-2 rounded-full bg-amber-700 inline-block" />
+                        <span className="inline-block size-2 rounded-full bg-amber-700" aria-hidden="true" />
                       )}
                       <span>{item.footerStatus}</span>
                     </span>
 
                     <button
-                      onClick={e => {
-                        e.stopPropagation();
-                        selectForInspection(item);
-                      }}
-                      className={`font-bold px-3 py-1.5 rounded-lg text-xs transition-colors ${
-                        item.actionBtnText === 'Buka Inspeksi'
-                          ? 'bg-[#15803D] hover:bg-[#166534] text-white shadow-xs'
-                          : 'bg-[#EEF0FF] hover:bg-indigo-100 text-[#0F172A]'
+                      type="button"
+                      onClick={() => selectForInspection(item)}
+                      className={`rescue-action text-xs ${
+                        isSelected ? 'rescue-action-primary' : 'rescue-action-secondary'
                       }`}
                     >
-                      {item.actionBtnText}
+                      {isSelected ? 'Sedang Diperiksa' : item.actionBtnText}
                     </button>
                   </div>
-                </div>
+                </article>
               );
             })}
 
             {displayedQueue.length < filteredQueue.length && (
               <button
-                onClick={() => setVisibleCount(prev => prev + 4)}
-                className="w-full py-2.5 text-xs font-semibold text-[#15803D] bg-white border border-[#E5E7EB] rounded-xl hover:bg-slate-50 transition-colors shadow-xs"
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + 4)}
+                className="rescue-action rescue-action-secondary w-full text-xs"
               >
                 Tampilkan lebih banyak antrean
               </button>
             )}
 
             {filteredQueue.length === 0 && (
-              <div className="bg-white rounded-2xl p-8 text-center border border-[#E5E7EB] text-[#64748B] text-xs">
+              <div className="portal-surface p-8 text-center text-xs text-[#475569]">
                 Tidak ada antrean donasi yang sesuai filter.
               </div>
             )}
           </div>
         </div>
 
-        {/* Right Column: Panel Inspeksi (5 cols) */}
-        <div className="col-span-12 lg:col-span-5 xl:col-span-5">
+        <aside className="col-span-12 lg:sticky lg:top-24 lg:col-span-5">
           {selectedItem ? (
-            <div className="bg-white rounded-2xl p-5 border border-[#E5E7EB] shadow-xs space-y-4 sticky top-24">
-              {/* Header */}
-              <div className="flex items-center justify-between pb-3 border-b border-[#F1F5F9]">
+            <div className="portal-surface space-y-4 p-5">
+              <div className="flex items-center justify-between border-b border-[#e6e4dd] pb-3">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono font-bold text-sm text-[#0F172A]">
+                  <span className="font-mono text-sm font-bold text-[#0f172a]">
                     {selectedItem.code}
                   </span>
-                  <span className="w-2 h-2 rounded-full bg-[#15803D]" />
+                  <span className="size-2 rounded-full bg-[#15803d]" aria-hidden="true" />
                 </div>
-                <span className="text-xs text-[#64748B]">Verifikator: Rafi</span>
+                <span className="text-xs text-[#475569]">Verifikator: {profile.name}</span>
               </div>
 
-              {/* Big Photo */}
-              <div className="relative rounded-2xl overflow-hidden h-44 bg-slate-900 border border-gray-100">
-                <img
+              <div className="relative h-44 overflow-hidden rounded-xl border border-[#e6e4dd] bg-[#f5f4ed]">
+                <DonationPhoto
                   src={selectedItem.image}
-                  alt={selectedItem.title}
-                  className="w-full h-full object-cover"
+                  title={selectedItem.title}
+                  className="h-full w-full object-cover"
                 />
-                <span className="absolute bottom-2.5 left-2.5 bg-white/95 backdrop-blur-xs text-[#0F172A] text-[11px] font-semibold px-2.5 py-1 rounded-md shadow-xs">
+                <span className="absolute bottom-2.5 left-2.5 rounded-md bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#0f172a]">
                   {selectedItem.photoTime}
                 </span>
               </div>
 
-              {/* Partner Bar Lavender */}
-              <div className="bg-[#EEF0FF] rounded-xl p-3 flex items-center justify-between">
+              <div className="flex items-center justify-between rounded-xl border border-[#e6e4dd] bg-[#fcfbf8] p-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-[#4F46E5] text-white font-bold text-xs flex items-center justify-center">
+                  <div className="grid size-7 place-items-center rounded-lg bg-[#15803d] text-xs font-bold text-white">
                     {selectedItem.partnerInitial}
                   </div>
-                  <span className="font-bold text-xs text-[#0F172A]">
-                    {selectedItem.partner}
-                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-bold text-[#0f172a]">{selectedItem.partner}</div>
+                    <div className="truncate text-[11px] text-[#475569]">{selectedItem.distance}</div>
+                  </div>
                 </div>
-                <span className="text-[11px] font-bold text-[#15803D]">
+                <span className="shrink-0 text-[11px] font-semibold text-[#166534]">
                   {selectedItem.partnerTier}
                 </span>
               </div>
 
-              {/* Batas Konsumsi & Penyimpanan Side-by-side */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
+                  Lokasi Penyedia &amp; Rute Inspeksi
+                </div>
+                <LocationMap
+                  latitude={selectedItem.latitude}
+                  longitude={selectedItem.longitude}
+                  address={selectedItem.distance}
+                  markerTitle={selectedItem.partner}
+                  heightClass="h-48"
+                />
+              </div>
+
               <div className="grid grid-cols-2 gap-2.5">
-                <div className="bg-[#EEF0FF] rounded-xl p-3 space-y-1">
-                  <div className="text-[10px] font-bold uppercase text-[#64748B] tracking-wider">
-                    BATAS KONSUMSI
+                <div className="space-y-1 rounded-xl border border-[#e6e4dd] bg-[#fcfbf8] p-3">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
+                    Batas Konsumsi
                   </div>
-                  <div className="font-bold text-xs text-[#B45309]">
+                  <div className="text-xs font-bold text-[#b45309]">
                     {selectedItem.consumptionDeadline}
                   </div>
                 </div>
 
-                <div className="bg-[#EEF0FF] rounded-xl p-3 space-y-1">
-                  <div className="text-[10px] font-bold uppercase text-[#64748B] tracking-wider">
-                    PENYIMPANAN
+                <div className="space-y-1 rounded-xl border border-[#e6e4dd] bg-[#fcfbf8] p-3">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
+                    Keterangan
                   </div>
-                  <div className="font-bold text-xs text-[#0F172A]">
+                  <div className="line-clamp-2 text-xs font-semibold text-[#0f172a]">
                     {selectedItem.storage}
                   </div>
                 </div>
               </div>
 
-              {/* Checklist Kelayakan */}
               <div className="space-y-2 pt-1">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                  CHECKLIST KELAYAKAN
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
+                  Checklist Kelayakan
                 </div>
 
                 <div className="space-y-2">
-                  <div
-                    onClick={() => toggleChecklist('packaging')}
-                    className="bg-[#EEF0FF] rounded-xl p-3 flex items-center justify-between cursor-pointer hover:bg-indigo-100 transition-colors"
-                  >
-                    <span className="text-xs font-semibold text-[#0F172A]">
-                      Kemasan Rapat & Tersegel
-                    </span>
-                    <div
-                      className={`w-5 h-5 rounded-md flex items-center justify-center ${
-                        selectedItem.checklist.packaging
-                          ? 'bg-[#15803D] text-white'
-                          : 'border border-gray-300 bg-white'
-                      }`}
-                    >
-                      {selectedItem.checklist.packaging && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                    </div>
-                  </div>
-
-                  <div
-                    onClick={() => toggleChecklist('visualAroma')}
-                    className="bg-[#EEF0FF] rounded-xl p-3 flex items-center justify-between cursor-pointer hover:bg-indigo-100 transition-colors"
-                  >
-                    <span className="text-xs font-semibold text-[#0F172A]">
-                      Kondisi Visual & Aroma Baik
-                    </span>
-                    <div
-                      className={`w-5 h-5 rounded-md flex items-center justify-center ${
-                        selectedItem.checklist.visualAroma
-                          ? 'bg-[#15803D] text-white'
-                          : 'border border-gray-300 bg-white'
-                      }`}
-                    >
-                      {selectedItem.checklist.visualAroma && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                    </div>
-                  </div>
-
-                  <div
-                    onClick={() => toggleChecklist('timeRemaining')}
-                    className="bg-[#EEF0FF] rounded-xl p-3 flex items-center justify-between cursor-pointer hover:bg-indigo-100 transition-colors"
-                  >
-                    <span className="text-xs font-semibold text-[#0F172A]">
-                      Waktu Sisa Pengambilan Cukup (&gt;2 Jam)
-                    </span>
-                    <div
-                      className={`w-5 h-5 rounded-md flex items-center justify-center ${
-                        selectedItem.checklist.timeRemaining
-                          ? 'bg-[#15803D] text-white'
-                          : 'border border-gray-300 bg-white'
-                      }`}
-                    >
-                      {selectedItem.checklist.timeRemaining && (
-                        <Check className="w-3.5 h-3.5 stroke-[3]" />
-                      )}
-                    </div>
-                  </div>
+                  {checklistItems.map(({ key, label }) => {
+                    const checked = selectedItem.checklist[key];
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={checked}
+                        onClick={() => toggleChecklist(key)}
+                        className={`flex min-h-11 w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                          checked
+                            ? 'border-[#15803d] bg-[#ecfdf3]'
+                            : 'border-[#e6e4dd] bg-[#fcfbf8] hover:bg-[#f5f4ed]'
+                        }`}
+                      >
+                        <span className="text-xs font-semibold text-[#0f172a]">{label}</span>
+                        <span
+                          className={`flex size-5 shrink-0 items-center justify-center rounded-md ${
+                            checked
+                              ? 'bg-[#15803d] text-white'
+                              : 'border border-[#cbd5e1] bg-white'
+                          }`}
+                        >
+                          {checked && <Check className="size-3.5 stroke-[3]" aria-hidden="true" />}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Action Buttons: Tolak & Setujui */}
-              <div className="flex gap-2 pt-2">
+              <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsRejectModalOpen(true)}
-                  className="w-1/3 bg-[#FEE2E2] hover:bg-red-200 text-[#B91C1C] font-bold text-xs py-3 rounded-xl transition-colors text-center"
+                  className="rescue-action w-1/3 bg-rose-50 text-xs text-rose-700 border border-rose-200 hover:bg-rose-100"
                 >
-                  ✕ Tolak
+                  Tolak
                 </button>
                 <button
                   type="button"
                   onClick={handleApprove}
                   disabled={!isChecklistComplete}
-                  className="w-2/3 bg-[#15803D] hover:bg-[#166534] disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs py-3 rounded-xl flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                  className="rescue-action rescue-action-primary motion-action w-2/3 text-xs disabled:opacity-45"
                 >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Setujui & Terbitkan</span>
+                  <ShieldCheck className="size-4" aria-hidden="true" />
+                  <span>Setujui dan terbitkan</span>
                 </button>
               </div>
             </div>
           ) : (
-            <div className="bg-white rounded-2xl p-8 text-center border border-[#E5E7EB] text-[#64748B] text-xs">
+            <div className="portal-surface p-8 text-center text-xs text-[#475569]">
               Pilih salah satu item antrean untuk memulai inspeksi.
             </div>
           )}
-        </div>
+        </aside>
       </div>
 
-      {/* Modal Tolak / Minta Revisi */}
-      {isRejectModalOpen && selectedItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#E5E7EB] space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5 text-red-500" />
-                <h3 className="font-bold text-base text-[#0F172A]">
-                  Tolak / Minta Revisi Batch
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsRejectModalOpen(false)}
-                className="p-1 rounded-lg text-gray-400 hover:text-gray-600"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      <ModalShell
+        open={Boolean(isRejectModalOpen && selectedItem)}
+        onClose={() => {
+          setIsRejectModalOpen(false);
+          setRejectError(null);
+        }}
+        titleId="reject-batch-title"
+      >
+        {selectedItem && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="size-5 text-rose-600" aria-hidden="true" />
+              <h3 id="reject-batch-title" className="font-heading text-base font-bold text-[#0f172a]">
+                Tolak / Minta Revisi Batch
+              </h3>
             </div>
 
-            <p className="text-xs text-[#64748B]">
-              Tentukan alasan ketidaksesuaian kurasi untuk <strong>{selectedItem.code} ({selectedItem.title})</strong>.
+            <p className="text-xs text-[#475569]">
+              Tentukan alasan ketidaksesuaian kurasi untuk{' '}
+              <strong>
+                {selectedItem.code} ({selectedItem.title})
+              </strong>
+              .
             </p>
 
-            <div className="space-y-2 text-xs">
-              <label className="font-semibold text-[#0F172A] block">Pilih Alasan Utama:</label>
+            <div className="space-y-1.5 text-xs">
+              <span className="block font-semibold text-[#0f172a]">Pilih alasan:</span>
               {[
                 'Kemasan Rusak',
                 'Label Kadaluarsa',
                 'Foto Buram / Label Tidak Terbaca',
                 'Suhu Tidak Aman',
                 'Lainnya',
-              ].map(reason => (
+              ].map((reason) => (
                 <label
                   key={reason}
-                  className="flex items-center gap-2.5 p-2 rounded-xl hover:bg-slate-50 cursor-pointer"
+                  className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg px-2 hover:bg-[#f5f4ed]"
                 >
                   <input
                     type="radio"
@@ -522,54 +488,57 @@ export function AdminVerifikasi() {
                     value={reason}
                     checked={rejectReason === reason}
                     onChange={() => setRejectReason(reason)}
-                    className="text-[#15803D] focus:ring-[#15803D]"
+                    className="text-[#15803d] focus:ring-[#15803d]"
                   />
-                  <span className="text-[#0F172A]">{reason}</span>
+                  <span className="text-[#0f172a]">{reason}</span>
                 </label>
               ))}
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-[#0F172A] block mb-1">
-                Catatan Verifikator (Wajib):
+              <label
+                htmlFor="admin-reject-notes"
+                className="mb-1 block text-xs font-semibold text-[#0f172a]"
+              >
+                Catatan Verifikator (Wajib)
               </label>
               <textarea
+                id="admin-reject-notes"
                 rows={3}
                 value={rejectNotes}
-                onChange={e => setRejectNotes(e.target.value)}
+                onChange={(e) => setRejectNotes(e.target.value)}
                 placeholder="Jelaskan detail ketidaksesuaian atau instruksi foto yang diperlukan mitra..."
-                className="w-full bg-[#F0F2FA] rounded-xl p-3 text-xs text-[#0F172A] focus:outline-hidden focus:ring-2 focus:ring-[#15803D] resize-none"
+                className="portal-input min-h-[84px] resize-none text-xs"
               />
             </div>
 
             {rejectError && (
-              <div className="text-xs text-red-600 bg-red-50 p-2.5 rounded-xl border border-red-200">
+              <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
                 {rejectError}
               </div>
             )}
 
-            <div className="flex gap-2 pt-2">
+            <div className="flex gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={handleConfirmRevision}
-                className="flex-1 bg-[#EEF0FF] hover:bg-indigo-100 text-[#4F46E5] text-xs font-bold py-2.5 rounded-xl transition-colors"
+                className="rescue-action rescue-action-secondary flex-1 text-xs"
               >
                 Minta Revisi Foto
               </button>
               <button
                 type="button"
                 onClick={handleConfirmReject}
-                className="flex-1 bg-[#FEE2E2] hover:bg-red-200 text-[#B91C1C] text-xs font-bold py-2.5 rounded-xl transition-colors"
+                className="rescue-action flex-1 bg-rose-700 text-xs text-white hover:bg-rose-800"
               >
                 Tolak Permanen
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalShell>
     </div>
   );
 }
 
 export default AdminVerifikasi;
-

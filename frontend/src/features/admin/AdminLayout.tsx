@@ -1,23 +1,25 @@
-import React, { useState } from 'react';
-import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Outlet, NavLink, useLocation, useNavigate, Link } from 'react-router-dom';
 import {
-  Leaf,
   ShieldCheck,
   History,
   Settings,
-  Bell,
   Menu,
   X,
-  User,
   Search,
   CheckCircle2,
   LogOut,
+  MessageCircle,
+  ChevronRight,
 } from 'lucide-react';
 import { AdminProvider, useAdmin } from './AdminContext';
 import { clearSession } from '../../services/auth';
+import { FoodRescueWordmark } from '../../components/ui/FoodRescueWordmark';
+import { ChatbotModal } from '../../components/chat/ChatbotModal';
 
 function LayoutInner() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isChatOpen, setIsChatOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -27,11 +29,21 @@ function LayoutInner() {
     toastMessage,
     searchFilter,
     setSearchFilter,
+    refreshQueue,
   } = useAdmin();
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setSidebarOpen(false);
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [sidebarOpen]);
 
   const isVerifikasiPage = location.pathname.includes('/admin/verifikasi');
   const antreanCount = queueList.length;
-  const kritisCount = queueList.filter(q => q.isUrgent).length;
+  const kritisCount = queueList.filter((q) => q.isUrgent).length;
 
   const handleLogout = () => {
     clearSession();
@@ -49,57 +61,67 @@ function LayoutInner() {
     {
       to: '/admin/riwayat',
       icon: History,
-      label: 'Riwayat',
+      label: 'Riwayat Kurasi',
       showBadge: false,
+      badgeVal: 0,
     },
     {
       to: '/admin/pengaturan',
       icon: Settings,
       label: 'Pengaturan',
       showBadge: false,
+      badgeVal: 0,
     },
   ];
 
-  const SidebarContent = () => (
-    <div className="flex flex-col h-full bg-[#F3F3FB]">
-      {/* Logo */}
-      <div className="px-5 pt-6 pb-6">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#15803D] flex items-center justify-center shrink-0 shadow-xs">
-            <Leaf className="w-5 h-5 text-white stroke-[2.2]" />
-          </div>
+  const initials = profile.name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('');
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-[#f5f4ed]">
+      <div className="px-5 pt-5 pb-4">
+        <Link to="/" className="inline-flex min-h-11 items-center gap-2.5">
           <div>
-            <div className="font-['Plus_Jakarta_Sans',sans-serif] font-bold text-[#15803D] text-base leading-tight">
-              FoodRescue
+            <div className="font-heading text-base font-extrabold leading-tight text-[#0f172a]">
+              <FoodRescueWordmark />
             </div>
-            <div className="text-[11px] font-semibold text-[#64748B] tracking-tight leading-tight mt-0.5">
-              Admin Verifikator
-            </div>
+            <div className="text-[11px] font-semibold text-[#475569]">Admin Verifikator</div>
           </div>
+        </Link>
+      </div>
+
+      <div className="mx-3 mb-4 rounded-xl border border-[#e6e4dd] bg-white p-3">
+        <div className="text-xs font-bold text-[#0f172a] truncate">{profile.name}</div>
+        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-[#166534]">
+          <span className="motion-live-dot size-2 rounded-full bg-[#15803d]" aria-hidden="true" />
+          <span>{profile.nodeStatus}</span>
         </div>
       </div>
 
-      {/* Nav */}
-      <nav className="px-3 flex-1 space-y-1">
+      <nav aria-label="Menu admin" className="flex-1 space-y-1 px-3">
         {navItems.map(({ to, icon: Icon, label, showBadge, badgeVal }) => (
           <NavLink
             key={to}
             to={to}
             onClick={() => setSidebarOpen(false)}
             className={({ isActive }) =>
-              `flex items-center justify-between px-3.5 py-3 rounded-xl text-sm font-medium transition-all ${
+              `flex min-h-11 items-center justify-between rounded-xl px-3 text-sm font-medium transition-colors ${
                 isActive
-                  ? 'bg-[#15803D] text-white shadow-sm font-semibold'
-                  : 'text-[#64748B] hover:bg-white hover:text-[#0F172A]'
+                  ? 'bg-[#15803d] font-semibold text-white'
+                  : 'text-[#475569] hover:bg-white hover:text-[#0f172a]'
               }`
             }
           >
             <div className="flex items-center gap-3">
-              <Icon className="w-4.5 h-4.5 shrink-0" />
+              <Icon className="size-4.5 shrink-0" aria-hidden="true" />
               <span>{label}</span>
             </div>
             {showBadge && (
-              <span className="w-5 h-5 rounded-full bg-[#92400E] text-white text-[11px] font-bold flex items-center justify-center shadow-xs">
+              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-[#b45309] px-1.5 py-0.5 text-[11px] font-bold text-white">
                 {badgeVal}
               </span>
             )}
@@ -107,144 +129,177 @@ function LayoutInner() {
         ))}
 
         <button
+          type="button"
           onClick={handleLogout}
-          className="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium text-[#64748B] hover:text-rose-600 hover:bg-rose-50 transition-all cursor-pointer mt-2"
+          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-[#475569] transition-colors hover:bg-rose-50 hover:text-rose-700"
         >
-          <LogOut className="w-4.5 h-4.5 shrink-0" />
+          <LogOut className="size-4.5 shrink-0" aria-hidden="true" />
           <span>Keluar</span>
         </button>
       </nav>
 
-      {/* Bottom status */}
-      <div className="p-4 mt-auto">
-        <div className="pt-3 border-t border-[#E5E7EB]">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A]">
-            <span className="w-2 h-2 rounded-full bg-[#15803D] inline-block" />
-            <span>Sistem SLA Siaga</span>
-          </div>
-          <div className="text-[11px] text-[#64748B] mt-0.5">
-            v2.4.0 • Wilayah Jabodetabek
-          </div>
+      <div className="m-3 space-y-3">
+        <div className="rounded-xl border border-[#e6e4dd] bg-white p-3 text-xs text-[#475569]">
+          <div className="font-semibold text-[#0f172a]">Antrean Aktif</div>
+          <p className="mt-0.5 text-[11px]">
+            {antreanCount} batch menunggu kurasi ({kritisCount} prioritas)
+          </p>
+        </div>
+        <div className="rounded-xl border border-[#e6e4dd] bg-white p-3.5">
+          <p className="text-xs font-bold text-[#0f172a]">Asisten Kurasi</p>
+          <p className="mt-1 mb-3 text-xs leading-relaxed text-[#475569]">
+            Cek antrean prioritas dan panduan SOP verifikasi langsung lewat asisten.
+          </p>
+          <button
+            type="button"
+            onClick={() => setIsChatOpen(true)}
+            className="rescue-action rescue-action-primary motion-action w-full justify-between text-xs"
+          >
+            <span className="flex items-center gap-1.5">
+              <MessageCircle className="size-4" aria-hidden="true" />
+              <span>Buka Asisten</span>
+            </span>
+            <ChevronRight className="motion-arrow size-4" aria-hidden="true" />
+          </button>
         </div>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[#F8F8FD] flex font-['Inter',sans-serif] text-[#0F172A] antialiased">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex flex-col w-64 bg-[#F3F3FB] border-r border-[#E5E7EB] h-screen sticky top-0 overflow-y-auto shrink-0">
-        <SidebarContent />
+    <div className="flex min-h-screen bg-[#fcfbf8] text-[#0f172a] antialiased">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 overflow-y-auto border-r border-[#e6e4dd] lg:block">
+        {sidebarContent}
       </aside>
 
-      {/* Mobile Drawer */}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div
-            className="absolute inset-0 bg-black/40 backdrop-blur-xs"
-            onClick={() => setSidebarOpen(false)}
-          />
-          <aside className="relative w-64 h-full bg-[#F3F3FB] shadow-2xl overflow-y-auto">
-            <SidebarContent />
+        <div
+          className="fixed inset-0 z-50 lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigasi admin"
+        >
+          <div className="absolute inset-0 bg-slate-950/45" onClick={() => setSidebarOpen(false)} />
+          <aside className="motion-enter relative h-full w-64 overflow-y-auto border-r border-[#e6e4dd] shadow-xl">
+            <div className="flex justify-end bg-[#f5f4ed] px-3 pt-3 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                className="inline-flex size-11 items-center justify-center rounded-lg text-[#475569] hover:bg-white"
+                aria-label="Tutup menu"
+              >
+                <X className="size-5" aria-hidden="true" />
+              </button>
+            </div>
+            {sidebarContent}
           </aside>
         </div>
       )}
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Topbar */}
-        <header className="bg-white border-b border-[#E5E7EB] h-18 flex items-center px-4 lg:px-8 gap-4 sticky top-0 z-30">
-          <button
-            className="lg:hidden p-2 rounded-xl text-[#64748B] hover:bg-slate-100"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Buka Menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[#e6e4dd] bg-white px-4 lg:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#e6e4dd] px-3 text-xs font-semibold text-[#0f172a] hover:bg-[#f5f4ed] lg:hidden"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Buka menu navigasi"
+            >
+              <Menu className="size-4.5" aria-hidden="true" />
+              <span>Menu</span>
+            </button>
 
-          {/* Left Topbar Content */}
-          <div className="flex-1 min-w-0">
             {isVerifikasiPage ? (
-              <div className="flex items-center gap-2.5">
-                <span className="bg-[#EEF0FF] text-[#4F46E5] text-xs font-semibold px-3 py-1 rounded-full flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4F46E5]" />
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-[#f5f4ed] px-2.5 py-1 text-xs font-semibold text-[#0f172a]">
+                  <span className="size-1.5 rounded-full bg-[#15803d]" aria-hidden="true" />
                   <span>{antreanCount} Menunggu</span>
                 </span>
-                <span className="bg-[#FFF1E0] text-[#B45309] text-xs font-semibold px-3 py-1 rounded-full flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#B45309]" />
-                  <span>{kritisCount} Kritis</span>
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                  <span className="size-1.5 rounded-full bg-amber-600" aria-hidden="true" />
+                  <span>{kritisCount} Prioritas</span>
                 </span>
               </div>
             ) : (
-              <div className="relative max-w-md">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <div className="relative max-w-md flex-1">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#64748b]"
+                  aria-hidden="true"
+                />
                 <input
                   type="text"
                   value={searchFilter}
-                  onChange={e => setSearchFilter(e.target.value)}
-                  placeholder="Cari donasi surplus, batch ID, atau mitra..."
-                  className="w-full bg-white border border-[#E5E7EB] rounded-xl pl-10 pr-4 py-2 text-xs text-[#0F172A] focus:outline-hidden focus:ring-2 focus:ring-[#15803D] shadow-xs"
+                  onChange={(e) => setSearchFilter(e.target.value)}
+                  placeholder="Cari batch ID, makanan, atau mitra..."
+                  className="portal-input pl-10 pr-4 text-xs"
                 />
               </div>
             )}
           </div>
 
-          {/* Right Topbar Profile */}
-          <div className="flex items-center gap-3 shrink-0">
-            {/* Bell Icon with Red Dot */}
-            <div className="relative w-9 h-9 rounded-full bg-[#F0F2FA] flex items-center justify-center cursor-pointer hover:bg-gray-200 transition-colors">
-              <Bell className="w-4 h-4 text-[#0F172A]" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#EF4444] ring-2 ring-white" />
+          <div className="flex shrink-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsChatOpen(true)}
+              className="motion-action inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#e6e4dd] bg-[#fcfbf8] px-3 text-xs font-semibold text-[#0f172a] hover:bg-[#f5f4ed]"
+            >
+              <MessageCircle className="size-4 text-[#15803d]" aria-hidden="true" />
+              <span className="hidden sm:inline">Asisten</span>
+            </button>
+
+            <div className="hidden text-right sm:block">
+              <p className="text-xs font-bold text-[#0f172a]">{profile.name}</p>
+              <p className="text-[11px] font-medium text-[#475569]">{profile.nip}</p>
             </div>
 
-            <div className="w-px h-6 bg-[#E5E7EB]" />
-
-            {/* Profile info */}
-            <div className="text-right hidden sm:block">
-              <div className="text-xs font-bold text-[#0F172A] leading-tight">
-                {profile.name}
-              </div>
-              <div className="text-[11px] text-[#64748B] leading-tight mt-0.5">
-                Verifikator Utama
-              </div>
-            </div>
-
-            {/* Avatar */}
             {profile.avatarUrl ? (
               <img
                 src={profile.avatarUrl}
                 alt={profile.name}
-                className="w-8 h-8 rounded-full object-cover shadow-xs border border-emerald-600"
+                className="size-9 rounded-full border border-[#e6e4dd] object-cover"
               />
             ) : (
-              <div className="w-8 h-8 rounded-full bg-[#0B3D2E] flex items-center justify-center text-white text-xs font-bold shadow-xs">
-                <User className="w-4 h-4 text-white" />
+              <div className="grid size-9 place-items-center rounded-full bg-[#15803d] text-xs font-bold text-white">
+                {initials || 'AD'}
               </div>
             )}
 
             <button
+              type="button"
               onClick={handleLogout}
-              className="p-1.5 rounded-lg text-[#64748B] hover:text-rose-600 hover:bg-rose-50 transition-colors"
-              title="Keluar Akun"
+              className="inline-flex size-11 items-center justify-center rounded-lg text-[#475569] transition-colors hover:bg-rose-50 hover:text-rose-700"
+              aria-label="Keluar akun"
+              title="Keluar akun"
             >
-              <LogOut className="w-4.5 h-4.5" />
+              <LogOut className="size-4.5" aria-hidden="true" />
             </button>
           </div>
         </header>
 
-        {/* Page Content */}
-        <main className="flex-1 overflow-auto p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 overflow-auto p-4 sm:p-6">
           <Outlet />
         </main>
       </div>
 
-      {/* Global Toast */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-[#15803D] text-white px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-2 text-xs sm:text-sm font-semibold border border-emerald-600 animate-bounce">
-          <CheckCircle2 className="w-4.5 h-4.5 text-white shrink-0" />
+        <div
+          role="status"
+          className="motion-enter fixed top-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-[#166534] bg-[#15803d] px-4 py-2.5 text-xs font-semibold text-white shadow-lg sm:text-sm"
+        >
+          <CheckCircle2 className="size-4.5 shrink-0" aria-hidden="true" />
           <span>{toastMessage}</span>
         </div>
       )}
+
+      <ChatbotModal
+        isOpen={isChatOpen}
+        onClose={() => setIsChatOpen(false)}
+        role="admin"
+        userName={profile.name}
+        onActionTriggered={() => {
+          refreshQueue();
+        }}
+      />
     </div>
   );
 }
@@ -258,4 +313,3 @@ export function AdminLayout() {
 }
 
 export default AdminLayout;
-

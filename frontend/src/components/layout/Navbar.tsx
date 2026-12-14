@@ -1,156 +1,102 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Leaf, Menu, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { getPortalPathForRole, getSession } from '../../services/auth';
+import { landingSections } from '../../routes/publicNavigation';
+
+const navigation = [
+  { hash: '', label: 'Beranda' },
+  ...landingSections,
+];
 
 export function Navbar() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const { hash, pathname } = useLocation();
+  const session = getSession();
+  const closeMenu = () => setOpen(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const links = navigation.map((item) => (
+    <Link
+      key={item.hash}
+      to={{ pathname: '/', hash: item.hash }}
+      aria-current={pathname === '/' && hash === item.hash ? (item.hash ? 'location' : 'page') : undefined}
+      onClick={closeMenu}
+      className="nav-link-underline inline-flex min-h-11 items-center text-sm font-semibold text-[#334155] transition-colors hover:text-[#15803D] aria-[current]:text-[#15803D]"
+    >
+      {item.label}
+    </Link>
+  ));
+
+  const accountLinks = session ? (
+    <Link
+      to={getPortalPathForRole(session.role)}
+      onClick={closeMenu}
+      className="motion-action inline-flex min-h-11 items-center justify-center rounded-full bg-[#15803D] px-5 text-sm font-bold text-white hover:bg-[#166534]"
+    >
+      Buka portal
+    </Link>
+  ) : (
+    <>
+      <Link
+        to="/login"
+        onClick={closeMenu}
+        className="inline-flex min-h-11 items-center justify-center text-sm font-semibold transition-colors hover:text-[#15803D]"
+      >
+        Masuk
+      </Link>
+      <Link
+        to="/register/penyedia"
+        onClick={closeMenu}
+        className="motion-action inline-flex min-h-11 items-center justify-center rounded-full bg-[#15803D] px-5 text-sm font-bold text-white hover:bg-[#166534]"
+      >
+        Daftar
+      </Link>
+    </>
+  );
 
   return (
-    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        {/* Kiri: Logo & Title */}
-        <Link to="/" className="flex items-center gap-2.5 group cursor-pointer" aria-label="FoodRescue Beranda">
-          <div className="w-9 h-9 rounded-xl bg-[#15803D] flex items-center justify-center text-white shrink-0 shadow-xs transition-transform group-hover:scale-105">
-            <Leaf className="w-5 h-5 text-white stroke-[2.2]" />
-          </div>
-          <div className="flex flex-col justify-center">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] font-extrabold text-[17px] text-[#0F172A] tracking-tight leading-tight">
-              FoodRescue
-            </span>
-            <span className="text-[9px] font-bold text-[#15803D] tracking-[0.16em] uppercase leading-tight mt-0.5">
-              PENYELAMAT PANGAN
-            </span>
-          </div>
+    <header
+      className={`sticky top-0 z-50 transition-all duration-200 ${
+        scrolled
+          ? 'border-b border-[#e6e4dd]/80 bg-white/95 shadow-xs backdrop-blur-md'
+          : 'border-b border-transparent bg-white'
+      }`}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          closeMenu();
+          menuButton.current?.focus();
+        }
+      }}
+    >
+      <div className="mx-auto flex min-h-16 max-w-[100rem] items-center justify-between gap-4 px-[clamp(1.25rem,5vw,5rem)]">
+        <Link to="/" onClick={closeMenu} aria-label="FoodRescue Beranda" className="inline-flex min-h-11 items-center font-heading text-lg font-extrabold tracking-tight text-[#0F172A]">
+          <span className="text-[#15803D]">Food</span>Rescue
         </Link>
-
-        {/* Tengah: Navigasi Desktop */}
-        <nav className="hidden md:flex items-center gap-8">
-          <a
-            href="#"
-            className="text-sm font-bold text-[#0F172A] hover:text-[#15803D] transition-colors"
-          >
-            Beranda
-          </a>
-          <a
-            href="#katalog"
-            className="text-sm font-medium text-[#64748B] hover:text-[#0F172A] transition-colors"
-          >
-            Katalog
-          </a>
-          <a
-            href="#cara-kerja"
-            className="text-sm font-medium text-[#64748B] hover:text-[#0F172A] transition-colors"
-          >
-            Cara Kerja
-          </a>
-          <a
-            href="#higienitas"
-            className="text-sm font-medium text-[#64748B] hover:text-[#0F172A] transition-colors"
-          >
-            Higienitas
-          </a>
-          <a
-            href="#tentang-kami"
-            className="text-sm font-medium text-[#64748B] hover:text-[#0F172A] transition-colors"
-          >
-            Tentang Kami
-          </a>
-        </nav>
-
-        {/* Kanan: Masuk & Tombol Donasikan Makanan */}
-        <div className="hidden sm:flex items-center gap-5">
-          <Link
-            to="/login"
-            className="text-sm font-semibold text-[#0F172A] hover:text-[#15803D] transition-colors"
-          >
-            Masuk
-          </Link>
-          <Link
-            to="/register?role=penyedia"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#15803D] hover:bg-[#166534] text-white font-['Plus_Jakarta_Sans',sans-serif] font-bold text-xs sm:text-sm shadow-xs transition-all duration-150"
-          >
-            <span>Daftar Akun</span>
-          </Link>
-        </div>
-
-        {/* Mobile Hamburger Toggle */}
-        <div className="flex md:hidden items-center gap-3">
-          <Link
-            to="/register?role=penyedia"
-            className="inline-flex sm:hidden items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#15803D] text-white font-['Plus_Jakarta_Sans',sans-serif] font-bold text-xs"
-          >
-            <span>Daftar</span>
-          </Link>
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors"
-            aria-label="Toggle Navigation Menu"
-          >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </button>
-        </div>
+        <nav aria-label="Navigasi utama" className="hidden items-center gap-4 md:flex lg:gap-8">{links}</nav>
+        <div className="hidden items-center gap-4 md:flex">{accountLinks}</div>
+        <button
+          ref={menuButton}
+          type="button"
+          aria-expanded={open}
+          aria-controls="mobile-navigation"
+          onClick={() => setOpen(!open)}
+          className="min-h-11 rounded-lg px-3 text-sm font-semibold text-[#15803D] hover:underline md:hidden"
+        >
+          {open ? 'Tutup menu' : 'Menu'}
+        </button>
       </div>
-
-      {/* Mobile Dropdown Menu */}
-      {mobileMenuOpen && (
-        <div className="md:hidden border-t border-[#E5E7EB] bg-white px-4 pt-3 pb-6 space-y-3 shadow-lg">
-          <div className="flex flex-col space-y-2.5">
-            <a
-              href="#"
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3 py-2 rounded-lg text-sm font-bold text-[#0F172A] bg-slate-50"
-            >
-              Beranda
-            </a>
-            <a
-              href="#katalog"
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3 py-2 rounded-lg text-sm font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-slate-50"
-            >
-              Katalog
-            </a>
-            <a
-              href="#cara-kerja"
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3 py-2 rounded-lg text-sm font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-slate-50"
-            >
-              Cara Kerja
-            </a>
-            <a
-              href="#higienitas"
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3 py-2 rounded-lg text-sm font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-slate-50"
-            >
-              Higienitas
-            </a>
-            <a
-              href="#tentang-kami"
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3 py-2 rounded-lg text-sm font-medium text-[#64748B] hover:text-[#0F172A] hover:bg-slate-50"
-            >
-              Tentang Kami
-            </a>
-          </div>
-
-          <div className="pt-3 border-t border-[#E5E7EB] flex flex-col gap-2.5">
-            <Link
-              to="/login"
-              onClick={() => setMobileMenuOpen(false)}
-              className="w-full text-center py-2.5 rounded-xl border border-[#E5E7EB] text-sm font-semibold text-[#0F172A]"
-            >
-              Masuk
-            </Link>
-            <Link
-              to="/register?role=penyedia"
-              onClick={() => setMobileMenuOpen(false)}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#15803D] text-white font-['Plus_Jakarta_Sans',sans-serif] font-bold text-sm shadow-xs"
-            >
-              <span>Daftar Akun</span>
-            </Link>
-          </div>
-        </div>
-      )}
+      <nav id="mobile-navigation" aria-label="Navigasi seluler" hidden={!open} className="px-[clamp(1.25rem,5vw,5rem)] pb-5 md:hidden">
+        <div className="grid">{links}</div>
+        <div className="mt-3 flex flex-wrap items-center gap-5">{accountLinks}</div>
+      </nav>
     </header>
   );
 }

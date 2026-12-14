@@ -1,506 +1,364 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Store,
   Search,
-  Building2,
+  MapPin,
   Clock,
-  Trash2,
+  CheckCircle2,
+  ArrowRight,
   Headphones,
-  Leaf,
-  ShoppingBag,
-  Check,
-  ChevronRight,
-  X,
-  AlertCircle,
+  ShieldCheck,
+  PackageOpen,
+  Scale,
 } from 'lucide-react';
 import { usePengelola, SurplusItem } from '../PengelolaContext';
+import { DonationPhoto } from '../../../components/ui/DonationPhoto';
 
 export function PengelolaRingkasan() {
   const navigate = useNavigate();
   const {
     surplusList,
+    loadingSurplus,
     selectedCartItem,
     setSelectedCartItem,
     createClaim,
-    remainingQuota,
+    claimsList,
     setIsChatModalOpen,
   } = usePengelola();
 
-  // Filters state
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Semua');
-  const [selectedRadius, setSelectedRadius] = useState<number | null>(null);
+  const [claimNotes, setClaimNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [claimError, setClaimError] = useState<string | null>(null);
 
-  // Modal Ubah Alokasi State
-  const [isEditPortionModalOpen, setIsEditPortionModalOpen] = useState(false);
-  const [editPortionValue, setEditPortionValue] = useState<number>(25);
-  const [portionError, setPortionError] = useState<string | null>(null);
+  const categoryCounts = useMemo(() => {
+    const cooked = surplusList.filter((item) => item.category === 'Makanan Matang').length;
+    const raw = surplusList.filter((item) => item.category === 'Bahan Mentah').length;
+    return {
+      all: surplusList.length,
+      cooked,
+      raw,
+    };
+  }, [surplusList]);
 
-  // Filtered surplus list
   const filteredSurplus = useMemo(() => {
-    return surplusList.filter(item => {
-      // Search
-      const q = searchQuery.toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
+    return surplusList.filter((item) => {
       const matchSearch =
-        !q ||
-        item.title.toLowerCase().includes(q) ||
-        item.provider.toLowerCase().includes(q) ||
-        item.area.toLowerCase().includes(q);
+        !query ||
+        item.title.toLowerCase().includes(query) ||
+        item.provider.toLowerCase().includes(query) ||
+        item.area.toLowerCase().includes(query);
 
-      // Category
-      const matchCat =
-        selectedCategory === 'Semua' || item.category === selectedCategory;
+      const matchCat = selectedCategory === 'Semua' || item.category === selectedCategory;
 
-      // Radius
-      const matchRadius =
-        selectedRadius === null || item.distance <= selectedRadius;
-
-      return matchSearch && matchCat && matchRadius;
+      return matchSearch && matchCat;
     });
-  }, [surplusList, searchQuery, selectedCategory, selectedRadius]);
+  }, [surplusList, searchQuery, selectedCategory]);
 
-  const handleSelectToClaim = (item: SurplusItem, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const defaultQty = Math.min(item.portion, remainingQuota > 0 ? remainingQuota : item.portion);
-    setSelectedCartItem({
-      surplus: item,
-      portion: defaultQty,
-    });
+  const handleSelectBatch = (item: SurplusItem) => {
+    setSelectedCartItem({ surplus: item });
+    setClaimError(null);
   };
 
-  const handleConfirmClaimNow = () => {
-    if (!selectedCartItem) return;
-    const res = createClaim(selectedCartItem.surplus, selectedCartItem.portion);
+  const handleConfirmClaim = async () => {
+    if (!selectedCartItem || submitting) return;
+    setClaimError(null);
+    setSubmitting(true);
+    const res = await createClaim(selectedCartItem.surplus, claimNotes.trim() || undefined);
+    setSubmitting(false);
     if (res.success) {
+      setClaimNotes('');
       navigate('/pengelola/klaim');
     } else if (res.message) {
-      setPortionError(res.message);
+      setClaimError(res.message);
     }
   };
 
-  const handleOpenEditPortion = () => {
-    if (!selectedCartItem) return;
-    setEditPortionValue(selectedCartItem.portion);
-    setPortionError(null);
-    setIsEditPortionModalOpen(true);
-  };
-
-  const handleSaveEditedPortion = () => {
-    if (!selectedCartItem) return;
-    if (editPortionValue < 1) {
-      setPortionError('Jumlah porsi minimal 1');
-      return;
-    }
-    if (editPortionValue > selectedCartItem.surplus.portion) {
-      setPortionError(`Maksimal stok tersedia adalah ${selectedCartItem.surplus.portion} porsi`);
-      return;
-    }
-    if (editPortionValue > remainingQuota) {
-      setPortionError(`Melebihi sisa kuota harian (${remainingQuota} porsi)`);
-      return;
-    }
-
-    setSelectedCartItem({
-      ...selectedCartItem,
-      portion: editPortionValue,
-    });
-    setIsEditPortionModalOpen(false);
-    setPortionError(null);
-  };
+  const activeClaimsCount = claimsList.filter(
+    (c) => c.status === 'siap-ambil' || c.status === 'pending'
+  ).length;
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="mx-auto max-w-7xl space-y-6">
+      <div className="flex flex-col justify-between gap-4 border-b border-[#e6e4dd] pb-5 sm:flex-row sm:items-center">
         <div>
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#15803D] mb-1">
-            <Store className="w-4 h-4 text-[#15803D]" />
-            <span>Katalog Surplus Pangan Tersedia</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] font-['Plus_Jakarta_Sans',sans-serif] tracking-tight">
-            Eksplorasi Donasi Makanan Sekitar Posko
+          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-[#0f172a]">
+            Surplus Pangan Tersedia
           </h1>
-          <p className="text-xs sm:text-sm text-[#64748B] mt-1">
-            Pilih donasi makanan layak konsumsi dari mitra penyedia di sekitar posko/yayasan Anda.
+          <p className="mt-1 text-sm text-[#475569]">
+            Pilih batch pangan layak konsumsi yang telah lolos kurasi admin untuk disalurkan oleh posko Anda.
           </p>
         </div>
 
-        {/* Kapasitas Posko Pill */}
-        <div className="shrink-0">
-          <div className="inline-flex items-center gap-2 bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] font-bold text-xs px-3.5 py-2 rounded-xl shadow-xs">
-            <span>📋</span>
-            <span>Kapasitas Posko: {remainingQuota} / 150 Porsi Tersisa</span>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={() => navigate('/pengelola/klaim')}
+          className="rescue-action rescue-action-secondary motion-action self-start text-xs sm:self-auto"
+        >
+          <span>Klaim Aktif ({activeClaimsCount})</span>
+          <ArrowRight className="size-4 text-[#15803d]" aria-hidden="true" />
+        </button>
       </div>
 
-      <div className="h-px bg-[#E5E7EB]" />
-
-      {/* Filter Card */}
-      <div className="bg-white rounded-2xl p-4 border border-[#E5E7EB] shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        {/* Search */}
-        <div className="relative flex-1 max-w-lg">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+      <div className="portal-surface flex flex-col gap-3.5 p-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative flex-1 max-w-md">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#64748b]"
+            aria-hidden="true"
+          />
           <input
             type="text"
             value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Cari nama makanan, mitra resto/hotel, atau area..."
-            className="w-full bg-[#F0F2FA] rounded-xl pl-10 pr-4 py-2 text-xs text-[#0F172A] focus:outline-hidden focus:ring-2 focus:ring-[#15803D]"
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari nama pangan, mitra penyedia, atau area..."
+            className="portal-input pl-10 pr-4 text-sm"
           />
         </div>
 
-        {/* Kategori & Radius Pills */}
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          {/* Kategori */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="font-semibold text-[#0F172A] mr-1">Kategori:</span>
-            {['Semua', 'Siap Saji', 'Roti & Pastry', 'Sayur & Buah'].map(cat => {
-              const count = cat === 'Semua' ? 18 : surplusList.filter(s => s.category === cat).length;
-              const isActive = selectedCategory === cat;
-              return (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 rounded-full font-medium transition-colors ${
-                    isActive
-                      ? 'bg-[#15803D] text-white font-semibold shadow-xs'
-                      : 'bg-[#F0F2FA] text-[#64748B] hover:text-[#0F172A]'
-                  }`}
-                >
-                  {cat === 'Semua' ? `Semua (${count})` : cat}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="w-px h-5 bg-[#E5E7EB] hidden xl:block" />
-
-          {/* Radius */}
-          <div className="flex items-center gap-1.5">
-            <span className="font-semibold text-[#0F172A] mr-1">Radius:</span>
-            <button
-              onClick={() => setSelectedRadius(selectedRadius === 3 ? null : 3)}
-              className={`px-3 py-1.5 rounded-full font-medium border transition-colors ${
-                selectedRadius === 3
-                  ? 'bg-[#15803D] text-white border-[#15803D] font-semibold'
-                  : 'border-[#E5E7EB] text-[#64748B] hover:text-[#0F172A] bg-white'
-              }`}
-            >
-              &lt; 3 km
-            </button>
-            <button
-              onClick={() => setSelectedRadius(selectedRadius === 5 ? null : 5)}
-              className={`px-3 py-1.5 rounded-full font-medium border transition-colors ${
-                selectedRadius === 5
-                  ? 'bg-[#15803D] text-white border-[#15803D] font-semibold'
-                  : 'border-[#E5E7EB] text-[#64748B] hover:text-[#0F172A] bg-white'
-              }`}
-            >
-              &lt; 5 km
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: 'Semua', label: `Semua (${categoryCounts.all})` },
+            { id: 'Makanan Matang', label: `Makanan Matang (${categoryCounts.cooked})` },
+            { id: 'Bahan Mentah', label: `Bahan Mentah (${categoryCounts.raw})` },
+          ].map((cat) => {
+            const active = selectedCategory === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSelectedCategory(cat.id)}
+                className={`min-h-11 rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'border-[#15803d] bg-[#15803d] text-white'
+                    : 'border-[#e6e4dd] bg-[#fcfbf8] text-[#475569] hover:border-[#cbc8bd] hover:text-[#0f172a]'
+                }`}
+              >
+                {cat.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Main Content: Grid + Right Panel */}
-      <div className="grid grid-cols-12 gap-6">
-        {/* Left: 2 Columns of Cards */}
+      <div className="grid grid-cols-12 items-start gap-6">
         <div className="col-span-12 lg:col-span-8">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {filteredSurplus.map(item => (
-              <div
-                key={item.id}
-                onClick={() => navigate(`/pengelola/surplus/${item.id}`)}
-                className="bg-white rounded-2xl border border-[#E5E7EB] shadow-xs overflow-hidden flex flex-col justify-between hover:shadow-md transition-all cursor-pointer group"
-              >
-                {/* Photo Header */}
-                <div className="aspect-[16/10] relative overflow-hidden bg-slate-100">
-                  <img
-                    src={item.image}
-                    alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                  {/* Chip Top Left */}
-                  <div className="absolute top-3 left-3 bg-[#15803D] text-white text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-xs">
-                    <span>✓</span> {item.partnerType}
-                  </div>
-                  {/* Chip Bottom Right */}
-                  <div className="absolute bottom-3 right-3 bg-black/75 text-white text-xs font-bold px-2 py-0.5 rounded-md backdrop-blur-xs">
-                    {item.portion} Porsi
-                  </div>
-                </div>
-
-                {/* Card Body */}
-                <div className="p-4 flex-1 flex flex-col justify-between">
-                  <div>
-                    {/* Title & Distance */}
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-bold text-sm text-[#0F172A] leading-snug group-hover:text-[#15803D] transition-colors line-clamp-1">
-                        {item.title}
-                      </h3>
-                      <span className="shrink-0 bg-[#DCFCE7] text-[#15803D] text-[11px] font-semibold px-2 py-0.5 rounded-md">
-                        {item.distanceText}
+          {loadingSurplus ? (
+            <div className="portal-surface p-10 text-center text-sm text-[#475569]">
+              Memuat daftar surplus pangan...
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              {filteredSurplus.map((item) => {
+                const isSelected = selectedCartItem?.surplus.id === item.id;
+                return (
+                  <article
+                    key={item.id}
+                    className={`portal-surface motion-card flex flex-col overflow-hidden ${
+                      isSelected ? 'border-[#15803d] ring-1 ring-[#15803d]' : ''
+                    }`}
+                  >
+                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#f5f4ed]">
+                      <DonationPhoto
+                        src={item.image}
+                        title={item.title}
+                        className="h-full w-full object-cover"
+                      />
+                      <span className="absolute top-3 left-3 rounded-md bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#166534]">
+                        {item.storage}
+                      </span>
+                      <span className="absolute right-3 bottom-3 rounded-md bg-slate-900/80 px-2.5 py-1 text-[11px] font-semibold text-white">
+                        {item.totalWeight}
                       </span>
                     </div>
 
-                    {/* Provider & Area */}
-                    <div className="flex items-center gap-1 text-xs text-[#64748B] mt-1.5">
-                      <Building2 className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
-                      <span className="truncate">{item.provider} • {item.area}</span>
-                    </div>
-                  </div>
+                    <div className="flex flex-1 flex-col p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <h2 className="font-heading line-clamp-1 text-base font-bold text-[#0f172a]">
+                          {item.title}
+                        </h2>
+                        <span className="shrink-0 font-mono text-[11px] font-semibold text-[#64748b]">
+                          {item.batchId}
+                        </span>
+                      </div>
 
-                  {/* Deadline & Temp */}
-                  <div className="mt-4 pt-3 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-1 text-[#64748B]">
-                      <span>🕓</span>
-                      <span>Batas: {item.deadline}</span>
-                    </div>
-                    <span className="text-[#15803D] font-semibold text-[11px]">
-                      {item.temperatureInfo}
-                    </span>
-                  </div>
+                      <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#475569]">
+                        <MapPin className="size-3.5 shrink-0 text-[#64748b]" aria-hidden="true" />
+                        <span className="truncate font-medium text-[#0f172a]">{item.provider}</span>
+                        <span>·</span>
+                        <span className="truncate">{item.area}</span>
+                      </div>
 
-                  {/* Action Button */}
-                  <button
-                    onClick={e => handleSelectToClaim(item, e)}
-                    className="w-full mt-3 bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-colors shadow-xs"
-                  >
-                    <span>✓</span> Pilih & Klaim
-                  </button>
+                      <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-[#e6e4dd] bg-[#fcfbf8] p-2.5 text-xs">
+                        <div>
+                          <span className="block text-[11px] text-[#64748b]">Batas Ambil</span>
+                          <span className="mt-0.5 flex items-center gap-1 font-semibold text-[#0f172a]">
+                            <Clock className="size-3 text-[#b45309]" aria-hidden="true" />
+                            <span className="truncate">{item.deadline}</span>
+                          </span>
+                        </div>
+                        <div>
+                          <span className="block text-[11px] text-[#64748b]">Sumber</span>
+                          <span className="mt-0.5 block truncate font-semibold text-[#0f172a]">
+                            {item.cookTime}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/pengelola/surplus/${item.id}`)}
+                          className="rescue-action rescue-action-secondary flex-1 text-xs"
+                        >
+                          Rincian
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectBatch(item)}
+                          className={`rescue-action motion-action flex-1 text-xs ${
+                            isSelected ? 'bg-[#14532d] text-white' : 'rescue-action-primary'
+                          }`}
+                        >
+                          {isSelected ? 'Terpilih' : 'Pilih Batch'}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+
+              {filteredSurplus.length === 0 && (
+                <div className="portal-surface col-span-full p-12 text-center">
+                  <PackageOpen className="mx-auto mb-3 size-9 text-[#94a3b8]" aria-hidden="true" />
+                  <h2 className="font-heading text-base font-bold text-[#0f172a]">
+                    Belum ada surplus yang cocok
+                  </h2>
+                  <p className="mt-1 text-xs text-[#475569]">
+                    Ubah kata kunci pencarian atau pilih kategori lain untuk melihat batch yang tersedia.
+                  </p>
                 </div>
-              </div>
-            ))}
-          </div>
-
-          {filteredSurplus.length === 0 && (
-            <div className="bg-white rounded-2xl p-12 text-center border border-[#E5E7EB]">
-              <Store className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-[#0F172A]">Tidak ada donasi makanan ditemukan</h3>
-              <p className="text-xs text-[#64748B] mt-1">Coba sesuaikan kata kunci pencarian, filter kategori, atau radius lokasi Anda.</p>
+              )}
             </div>
           )}
         </div>
 
-        {/* Right Panel: Pilihan Klaim Terpilih */}
-        <div className="col-span-12 lg:col-span-4 space-y-4">
-          {/* Card Pilihan Klaim Terpilih */}
-          <div className="bg-white rounded-2xl p-5 border border-[#E5E7EB] shadow-xs">
-            <div className="flex items-center justify-between pb-4 border-b border-[#F1F5F9]">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-[#15803D] flex items-center justify-center text-white">
-                  <ShoppingBag className="w-4 h-4 text-white" />
-                </div>
-                <h2 className="font-bold text-sm text-[#0F172A]">Pilihan Klaim Terpilih</h2>
-              </div>
-              <span className="bg-[#DCFCE7] text-[#15803D] text-xs font-semibold px-2.5 py-0.5 rounded-full">
-                {selectedCartItem ? '1 Item Dipilih' : '0 Item Dipilih'}
+        <div className="col-span-12 space-y-4 lg:sticky lg:top-24 lg:col-span-4">
+          <section className="portal-surface space-y-4 p-5">
+            <div className="flex items-center justify-between border-b border-[#e6e4dd] pb-3">
+              <h2 className="font-heading text-sm font-bold text-[#0f172a]">
+                Konfirmasi Klaim Terpilih
+              </h2>
+              <span className="rounded-md bg-[#ecfdf3] px-2.5 py-0.5 text-[11px] font-semibold text-[#166534]">
+                {selectedCartItem ? '1 Batch' : 'Kosong'}
               </span>
             </div>
 
             {selectedCartItem ? (
-              <div className="mt-4 space-y-4">
-                {/* Item Box */}
-                <div className="bg-[#EEF0FF] rounded-xl p-3.5 border border-indigo-100/50">
+              <div className="space-y-4">
+                <div className="rounded-xl border border-[#e6e4dd] bg-[#fcfbf8] p-3.5">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h4 className="font-bold text-xs text-[#0F172A] leading-tight">
-                        {selectedCartItem.surplus.title}
-                      </h4>
-                      <p className="text-[11px] text-[#64748B] mt-0.5">
-                        {selectedCartItem.surplus.provider} • {selectedCartItem.surplus.distanceText}
-                      </p>
-                    </div>
+                    <span className="font-mono text-[11px] font-bold text-[#15803d]">
+                      {selectedCartItem.surplus.batchId}
+                    </span>
                     <button
+                      type="button"
                       onClick={() => setSelectedCartItem(null)}
-                      className="text-[#64748B] hover:text-red-500 p-1 rounded-lg transition-colors"
-                      title="Hapus pilihan"
+                      className="text-xs font-semibold text-[#64748b] hover:text-rose-700"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      Hapus
                     </button>
                   </div>
+                  <h3 className="mt-1 text-sm font-bold text-[#0f172a]">
+                    {selectedCartItem.surplus.title}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#475569]">
+                    {selectedCartItem.surplus.provider}
+                  </p>
 
-                  <div className="flex items-center justify-between text-xs mt-3 pt-2 border-t border-indigo-200/50">
-                    <span className="text-[#64748B]">Jumlah Alokasi:</span>
-                    <span className="text-[#15803D] font-bold">{selectedCartItem.portion} Porsi</span>
-                  </div>
-
-                  <div className="bg-white/80 rounded-lg p-2.5 mt-2.5 text-[11px] text-[#64748B] flex items-center justify-between">
-                    <span>Tenggat Pengambilan: Hari ini, {selectedCartItem.surplus.deadline}</span>
-                  </div>
-                </div>
-
-                {/* Sisa Kuota Harian Posko */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#64748B]">Sisa Kuota Harian Posko:</span>
-                    <span className="font-bold text-[#0F172A]">
-                      {Math.max(0, remainingQuota - selectedCartItem.portion)} Porsi Tersisa
+                  <div className="mt-3 flex flex-wrap gap-3 border-t border-[#e6e4dd] pt-2.5 text-xs text-[#475569]">
+                    <span className="flex items-center gap-1 font-semibold text-[#0f172a]">
+                      <Scale className="size-3.5 text-[#15803d]" aria-hidden="true" />
+                      {selectedCartItem.surplus.totalWeight}
                     </span>
-                  </div>
-
-                  {/* Progress bar */}
-                  <div className="w-full bg-[#E2E8F0] h-2 rounded-full overflow-hidden">
-                    <div
-                      className="bg-[#15803D] h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          Math.round(((150 - (remainingQuota - selectedCartItem.portion)) / 150) * 100)
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                  <div className="text-right text-[11px] text-[#64748B]">
-                    {150 - (remainingQuota - selectedCartItem.portion)} dari 150 porsi terisi hari ini
+                    <span>{selectedCartItem.surplus.storage}</span>
                   </div>
                 </div>
 
-                {portionError && (
-                  <div className="bg-red-50 text-red-600 border border-red-200 rounded-xl p-2.5 text-xs flex items-center gap-1.5">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{portionError}</span>
-                  </div>
+                <div>
+                  <label
+                    htmlFor="ringkasan-claim-note"
+                    className="mb-1.5 block text-xs font-semibold text-[#0f172a]"
+                  >
+                    Catatan Penjemputan (Opsional)
+                  </label>
+                  <textarea
+                    id="ringkasan-claim-note"
+                    rows={2}
+                    value={claimNotes}
+                    onChange={(e) => setClaimNotes(e.target.value)}
+                    placeholder="Contoh: Tim posko menjemput pukul 17.00..."
+                    className="portal-input min-h-[72px] resize-none text-xs"
+                  />
+                </div>
+
+                {claimError && (
+                  <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                    {claimError}
+                  </p>
                 )}
 
-                {/* Konfirmasi Klaim Button */}
                 <button
-                  onClick={handleConfirmClaimNow}
-                  className="w-full bg-[#15803D] hover:bg-[#166534] text-white font-bold text-xs py-3 rounded-xl flex items-center justify-center gap-2 transition-colors shadow-xs"
+                  type="button"
+                  onClick={handleConfirmClaim}
+                  disabled={submitting}
+                  className="rescue-action rescue-action-primary motion-action w-full text-xs disabled:opacity-50"
                 >
-                  <span>➤</span> Konfirmasi Klaim Sekarang
+                  <CheckCircle2 className="size-4" aria-hidden="true" />
+                  <span>{submitting ? 'Memproses...' : 'Ajukan Klaim Batch'}</span>
                 </button>
-
-                <div className="flex items-center justify-between text-[11px] pt-1">
-                  <span className="text-[#64748B]">Verifikasi instan via posko</span>
-                  <button
-                    onClick={handleOpenEditPortion}
-                    className="text-[#15803D] font-semibold hover:underline"
-                  >
-                    Ubah Alokasi
-                  </button>
-                </div>
               </div>
             ) : (
-              <div className="py-8 text-center text-xs text-[#64748B]">
-                <ShoppingBag className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                <p>Belum ada donasi yang dipilih.</p>
-                <p className="text-[11px] text-[#94A3B8] mt-0.5">
-                  Klik <strong>"Pilih & Klaim"</strong> pada salah satu kartu donasi di sebelah kiri.
+              <div className="py-4 text-center">
+                <p className="text-xs leading-relaxed text-[#475569]">
+                  Pilih salah satu batch dari daftar di sebelah kiri untuk langsung mengajukan klaim penjemputan.
                 </p>
               </div>
             )}
-          </div>
+          </section>
 
-          {/* Card Butuh Bantuan Koordinasi */}
-          <div className="bg-[#F0F2FA] rounded-2xl p-4 flex items-center justify-between border border-[#E5E7EB]">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-[#EEF0FF] text-[#4F46E5] flex items-center justify-center shrink-0">
-                <Headphones className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="font-bold text-xs text-[#0F172A]">Butuh Bantuan Koordinasi?</h4>
-                <p className="text-[11px] text-[#64748B]">Hubungi tim operasional penerimaan pangan.</p>
+          <section className="rounded-2xl border border-[#e6e4dd] bg-[#f5f4ed] p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-white text-[#15803d] border border-[#e6e4dd]">
+                  <Headphones className="size-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-bold text-[#0f172a]">Butuh bantuan?</h3>
+                  <p className="mt-0.5 text-[11px] text-[#475569]">
+                    Gunakan Asisten FoodRescue untuk cek stok atau ajukan klaim cepat.
+                  </p>
+                </div>
               </div>
             </div>
             <button
+              type="button"
               onClick={() => setIsChatModalOpen(true)}
-              className="text-[#15803D] font-bold text-xs hover:underline whitespace-nowrap pl-2"
+              className="rescue-action rescue-action-secondary motion-action mt-3.5 w-full text-xs"
             >
-              Chat Bantuan
+              Buka Asisten FoodRescue
             </button>
+          </section>
+
+          <div className="portal-surface flex items-center gap-2.5 p-3.5 text-xs text-[#475569]">
+            <ShieldCheck className="size-4 shrink-0 text-[#15803d]" aria-hidden="true" />
+            <span>Seluruh batch di atas telah disetujui Admin Verifikator.</span>
           </div>
         </div>
       </div>
-
-      {/* Footer bar */}
-      <div className="bg-white rounded-xl p-3.5 border border-[#E5E7EB] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#64748B]">
-        <div className="flex items-center gap-2">
-          <Leaf className="w-4 h-4 text-[#15803D] shrink-0" />
-          <span>Makanan terverifikasi higienis di bawah naungan FoodRescue Indonesia.</span>
-        </div>
-        <div className="font-medium">
-          <span>SOP Penerimaan</span>
-          <span className="mx-2">•</span>
-          <span>Pedoman Pangan Layak</span>
-        </div>
-      </div>
-
-      {/* Modal Ubah Alokasi */}
-      {isEditPortionModalOpen && selectedCartItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-[#E5E7EB] space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-sm text-[#0F172A]">Ubah Jumlah Alokasi</h3>
-              <button
-                onClick={() => setIsEditPortionModalOpen(false)}
-                className="p-1 rounded-lg text-gray-400 hover:text-gray-600"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div>
-              <p className="text-xs text-[#64748B] mb-2">{selectedCartItem.surplus.title}</p>
-              <div className="flex items-center justify-between gap-3 bg-[#F0F2FA] p-2.5 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => setEditPortionValue(prev => Math.max(1, prev - 1))}
-                  className="w-8 h-8 rounded-lg bg-white shadow-xs font-bold text-gray-700 hover:bg-gray-100 flex items-center justify-center"
-                >
-                  −
-                </button>
-                <div className="text-center">
-                  <span className="text-lg font-bold text-[#0F172A]">{editPortionValue}</span>
-                  <span className="text-xs text-[#64748B]"> / {selectedCartItem.surplus.portion} Porsi</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setEditPortionValue(prev =>
-                      Math.min(selectedCartItem.surplus.portion, remainingQuota, prev + 1)
-                    )
-                  }
-                  className="w-8 h-8 rounded-lg bg-white shadow-xs font-bold text-gray-700 hover:bg-gray-100 flex items-center justify-center"
-                >
-                  +
-                </button>
-              </div>
-              <p className="text-[11px] text-[#64748B] mt-2">
-                Sisa kuota harian posko Anda saat ini: <strong>{remainingQuota} porsi</strong>
-              </p>
-            </div>
-
-            {portionError && (
-              <div className="text-xs text-red-600 bg-red-50 p-2 rounded-lg border border-red-200">
-                {portionError}
-              </div>
-            )}
-
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsEditPortionModalOpen(false)}
-                className="flex-1 bg-[#F0F2FA] text-[#0F172A] text-xs font-semibold py-2.5 rounded-xl hover:bg-slate-200"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveEditedPortion}
-                className="flex-1 bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold py-2.5 rounded-xl transition-colors"
-              >
-                Terapkan
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
 
 export default PengelolaRingkasan;
-
