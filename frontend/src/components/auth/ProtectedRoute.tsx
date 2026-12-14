@@ -1,9 +1,8 @@
-import React from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { getSession, getPortalPathForRole, Role } from '../../services/auth';
+import { getSession, getPortalPathForRole, type Role } from '../../services/auth';
 
 interface ProtectedRouteProps {
-  allowedRole: Role;
+  allowedRole?: Role;
 }
 
 export function ProtectedRoute({ allowedRole }: ProtectedRouteProps) {
@@ -11,12 +10,10 @@ export function ProtectedRoute({ allowedRole }: ProtectedRouteProps) {
   const location = useLocation();
 
   if (!session) {
-    // Pengguna belum login → arahkan ke Login
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    return <Navigate to="/login" state={{ from: location.pathname + location.search + location.hash }} replace />;
   }
 
-  if (session.role !== allowedRole) {
-    // Role tidak cocok → arahkan ke portal yang berhak bagi role tersebut (bukan default ke penyedia)
+  if (allowedRole && session.role !== allowedRole) {
     const targetPath = getPortalPathForRole(session.role);
     return <Navigate to={targetPath} replace />;
   }

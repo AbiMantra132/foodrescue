@@ -1,6 +1,5 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
-  UserCheck,
   Shield,
   CheckCircle2,
   Lock,
@@ -13,16 +12,15 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAdmin, AdminProfile } from '../AdminContext';
+import { changePassword, saveProfile } from '../../../services/auth';
 
 export function AdminPengaturan() {
   const { profile, updateProfile, showToast } = useAdmin();
 
-  // Form states
   const [formData, setFormData] = useState<AdminProfile>({ ...profile });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Password states
-  const [currentPassword, setCurrentPassword] = useState('currentpassword123');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showCurrentPass, setShowCurrentPass] = useState(false);
@@ -30,13 +28,36 @@ export function AdminPengaturan() {
   const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [passError, setPassError] = useState<string | null>(null);
 
+  useEffect(() => {
+    setFormData({ ...profile });
+  }, [profile]);
+
   const handleProfileChange = (field: keyof AdminProfile, val: string) => {
-    setFormData(prev => ({ ...prev, [field]: val }));
+    setFormData((prev) => ({ ...prev, [field]: val }));
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateProfile(formData);
+    const name = formData.name.trim();
+    const email = formData.email.trim();
+    const phone = formData.phone.trim();
+
+    if (!name || !email) {
+      showToast('Nama lengkap dan email wajib diisi.');
+      return;
+    }
+
+    const payload: { name: string; email: string; phone_number?: string } = { name, email };
+    if (phone) {
+      payload.phone_number = phone;
+    }
+
+    const error = await saveProfile(payload);
+    if (error) {
+      showToast(error);
+      return;
+    }
+    updateProfile({ name, email, phone });
     showToast('Perubahan tersimpan');
   };
 
@@ -45,13 +66,17 @@ export function AdminPengaturan() {
     showToast('Data dikembalikan ke nilai awal');
   };
 
-  const handleUpdatePassword = () => {
+  const handleUpdatePassword = async () => {
     setPassError(null);
-    if (!newPassword || newPassword.length < 8) {
-      setPassError('Kata sandi baru minimal 8 karakter unik.');
+    if (!currentPassword) {
+      setPassError('Kata sandi saat ini wajib diisi.');
       return;
     }
-    // Wajib kombinasi huruf besar, angka, dan simbol
+    if (!newPassword || newPassword.length < 8) {
+      setPassError('Kata sandi baru minimal 8 karakter.');
+      return;
+    }
+
     const hasUpperCase = /[A-Z]/.test(newPassword);
     const hasNumber = /[0-9]/.test(newPassword);
     const hasSpecial = /[^A-Za-z0-9]/.test(newPassword);
@@ -66,6 +91,12 @@ export function AdminPengaturan() {
       return;
     }
 
+    const error = await changePassword(currentPassword, newPassword, confirmPassword);
+    if (error) {
+      setPassError(error);
+      return;
+    }
+    setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
     showToast('Kata sandi berhasil diperbarui');
@@ -75,109 +106,83 @@ export function AdminPengaturan() {
     const file = e.target.files?.[0];
     if (file) {
       const url = URL.createObjectURL(file);
-      setFormData(prev => ({ ...prev, avatarUrl: url }));
+      setFormData((prev) => ({ ...prev, avatarUrl: url }));
       updateProfile({ avatarUrl: url });
-      showToast('Foto profil berhasil diperbarui');
+      showToast('Pratinjau foto profil hanya berlaku di sesi ini.');
     }
   };
 
   const handleDownloadSOP = () => {
     const textContent =
-      'PANDUAN OPERASIONAL STANDAR (SOP) KURASI HIGIENITAS FOODRESCUE INDONESIA v2.4\n\n' +
-      '1. Kemasan Primer Rapat & Tersegel Utuh (bebas kontaminasi luar).\n' +
-      '2. Foto Wajib Menampilkan Label Waktu / Tanggal produksi.\n' +
-      '3. Masa Layak Konsumsi Minimal 2 Jam pasca persetujuan admin.\n\n' +
-      'Diterbitkan oleh Tim Manajemen Logistik & Kualitas FoodRescue Jabodetabek.';
+      'PANDUAN OPERASIONAL STANDAR KURASI FOODRESCUE\n\n' +
+      '1. Kemasan primer rapat, bersih, dan tersegel utuh.\n' +
+      '2. Foto batch memperlihatkan kondisi pangan dan keterangan waktu.\n' +
+      '3. Batas waktu pengambilan masih mencukupi untuk penjemputan posko (> 2 jam).\n';
     const blob = new Blob([textContent], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'SOP_Kurasi_Pangan_FoodRescue_v2.4.txt';
+    link.download = 'SOP_Kurasi_Pangan_FoodRescue.txt';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     showToast('Panduan SOP berhasil diunduh');
   };
 
+  const initials = formData.name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('');
+
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="mx-auto max-w-7xl space-y-6">
+      <div className="flex flex-col justify-between gap-4 border-b border-[#e6e4dd] pb-5 sm:flex-row sm:items-center">
         <div>
-          <div className="flex items-center gap-1.5 text-xs mb-1">
-            <span className="font-bold text-[#15803D] uppercase tracking-wider">
-              KONFIGURASI SISTEM
-            </span>
-            <span className="text-[#64748B]">• SLA Jabodetabek Siaga</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] font-['Plus_Jakarta_Sans',sans-serif] tracking-tight">
+          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-[#0f172a]">
             Pengaturan Admin
           </h1>
-          <p className="text-xs sm:text-sm text-[#64748B] mt-0.5">
-            Kelola preferensi akun verifikator dan kriteria kurasi pangan
+          <p className="mt-1 text-sm text-[#475569]">
+            Kelola profil verifikator, keamanan akun, dan ringkasan kriteria kurasi.
           </p>
         </div>
 
-        <div className="shrink-0">
-          <span className="bg-[#EEF0FF] text-[#4F46E5] text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-2 shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-[#15803D]" />
-            <span>Status Akun: {profile.nodeStatus}</span>
-          </span>
-        </div>
+        <span className="inline-flex items-center gap-2 self-start rounded-md bg-[#ecfdf3] px-3 py-1.5 text-xs font-semibold text-[#166534] sm:self-auto">
+          <span className="size-2 rounded-full bg-[#15803d]" aria-hidden="true" />
+          <span>{profile.nodeStatus}</span>
+        </span>
       </div>
 
-      <div className="h-px bg-[#E5E7EB]" />
-
-      {/* Main Grid: Form Left (8 cols) + Info Right (4 cols) */}
-      <div className="grid grid-cols-12 gap-6">
-        {/* Left Column (8 cols) */}
-        <div className="col-span-12 lg:col-span-8 space-y-6">
-          {/* Card Profil Verifikator */}
-          <form
-            onSubmit={handleSaveProfile}
-            className="bg-white rounded-2xl p-6 border border-[#E5E7EB] shadow-xs space-y-5"
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-[#F1F5F9]">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#EEF0FF] text-[#4F46E5] flex items-center justify-center">
-                  <UserCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="font-bold text-sm sm:text-base text-[#0F172A]">
-                    Profil Verifikator
-                  </h2>
-                  <p className="text-[11px] text-[#64748B]">
-                    Identitas resmi dalam rantai pengawasan pangan surplus
-                  </p>
-                </div>
-              </div>
-              <span className="bg-[#DCFCE7] text-[#15803D] text-xs font-semibold px-2.5 py-1 rounded-full">
-                ✓ Aktif Terverifikasi
-              </span>
+      <div className="grid grid-cols-12 items-start gap-6">
+        <div className="col-span-12 space-y-6 lg:col-span-8">
+          <form onSubmit={handleSaveProfile} className="portal-surface space-y-5 p-6">
+            <div className="border-b border-[#e6e4dd] pb-4">
+              <h2 className="font-heading text-base font-bold text-[#0f172a]">
+                Profil Verifikator
+              </h2>
+              <p className="mt-0.5 text-xs text-[#475569]">
+                Identitas petugas yang tercatat dalam log persetujuan dan penolakan batch.
+              </p>
             </div>
 
-            {/* Profile Avatar Box Lavender */}
-            <div className="bg-[#EEF0FF] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
+            <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#e6e4dd] bg-[#fcfbf8] p-4 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-3.5">
                 {formData.avatarUrl ? (
                   <img
                     src={formData.avatarUrl}
                     alt={formData.name}
-                    className="w-12 h-12 rounded-full object-cover border-2 border-white shadow-xs"
+                    className="size-14 rounded-full border border-[#e6e4dd] object-cover"
                   />
                 ) : (
-                  <div className="w-12 h-12 rounded-full bg-[#15803D] text-white font-bold text-sm flex items-center justify-center shadow-xs">
-                    RP
+                  <div className="grid size-14 shrink-0 place-items-center rounded-full bg-[#15803d] text-base font-bold text-white">
+                    {initials || 'AD'}
                   </div>
                 )}
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-[#0F172A]">{formData.name}</span>
-                    <span className="bg-white text-[#0F172A] text-[10px] font-semibold px-2 py-0.5 rounded shadow-2xs">
-                      {formData.shift}
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#64748B] mt-0.5">{formData.authority}</p>
+                  <h3 className="text-sm font-bold text-[#0f172a]">{formData.name}</h3>
+                  <p className="text-xs text-[#475569]">{formData.authority}</p>
                 </div>
               </div>
 
@@ -192,296 +197,295 @@ export function AdminPengaturan() {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-semibold px-3 py-2 rounded-xl border border-gray-200 shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="rescue-action rescue-action-secondary text-xs"
                 >
-                  <Camera className="w-3.5 h-3.5 text-gray-500" />
-                  <span>Ganti Foto</span>
+                  <Camera className="size-3.5 text-[#475569]" aria-hidden="true" />
+                  <span>Preview foto</span>
                 </button>
               </div>
             </div>
 
-            {/* Fields 2x2 */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-semibold text-[#0F172A] block mb-1.5">
+                <label
+                  htmlFor="adm-name"
+                  className="mb-1.5 block text-xs font-semibold text-[#0f172a]"
+                >
                   Nama Lengkap
                 </label>
                 <input
+                  id="adm-name"
                   type="text"
                   value={formData.name}
-                  onChange={e => handleProfileChange('name', e.target.value)}
-                  className="w-full bg-[#F0F2FA] rounded-xl px-3.5 py-2.5 text-xs text-[#0F172A] focus:outline-hidden focus:ring-2 focus:ring-[#15803D]"
+                  onChange={(e) => handleProfileChange('name', e.target.value)}
+                  className="portal-input text-xs"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-[#0F172A] block mb-1.5">
-                  ID Petugas / NIP
+                <label
+                  htmlFor="adm-nip"
+                  className="mb-1.5 block text-xs font-semibold text-[#0f172a]"
+                >
+                  ID Petugas
                 </label>
                 <div className="relative">
                   <input
+                    id="adm-nip"
                     type="text"
                     value={formData.nip}
                     readOnly
-                    className="w-full bg-[#F0F2FA] rounded-xl pl-3.5 pr-9 py-2.5 text-xs text-[#64748B] cursor-not-allowed"
+                    className="portal-input cursor-not-allowed bg-[#fcfbf8] pr-10 text-xs opacity-75"
                   />
-                  <Lock className="w-3.5 h-3.5 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                  <Lock
+                    className="pointer-events-none absolute top-1/2 right-3.5 size-3.5 -translate-y-1/2 text-[#64748b]"
+                    aria-hidden="true"
+                  />
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-[#0F172A] block mb-1.5">
-                  Alamat Email Resmi
+                <label
+                  htmlFor="adm-email"
+                  className="mb-1.5 block text-xs font-semibold text-[#0f172a]"
+                >
+                  Alamat Email
                 </label>
                 <input
+                  id="adm-email"
                   type="email"
                   value={formData.email}
-                  onChange={e => handleProfileChange('email', e.target.value)}
-                  className="w-full bg-[#F0F2FA] rounded-xl px-3.5 py-2.5 text-xs text-[#0F172A] focus:outline-hidden focus:ring-2 focus:ring-[#15803D]"
+                  onChange={(e) => handleProfileChange('email', e.target.value)}
+                  className="portal-input text-xs"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-[#0F172A] block mb-1.5">
-                  Nomor WhatsApp Siaga
+                <label
+                  htmlFor="adm-phone"
+                  className="mb-1.5 block text-xs font-semibold text-[#0f172a]"
+                >
+                  Nomor Telepon
                 </label>
                 <input
+                  id="adm-phone"
                   type="text"
                   value={formData.phone}
-                  onChange={e => handleProfileChange('phone', e.target.value)}
-                  className="w-full bg-[#F0F2FA] rounded-xl px-3.5 py-2.5 text-xs text-[#0F172A] focus:outline-hidden focus:ring-2 focus:ring-[#15803D]"
+                  onChange={(e) => handleProfileChange('phone', e.target.value)}
+                  className="portal-input text-xs"
                 />
               </div>
             </div>
 
-            {/* Bottom Actions */}
-            <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-[#F1F5F9]">
+            <div className="flex items-center justify-end gap-2.5 border-t border-[#e6e4dd] pt-4">
               <button
                 type="button"
                 onClick={handleResetProfile}
-                className="bg-[#F0F2FA] hover:bg-slate-200 text-[#0F172A] text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
+                className="rescue-action rescue-action-secondary text-xs"
               >
                 Batal
               </button>
               <button
                 type="submit"
-                className="bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+                className="rescue-action rescue-action-primary motion-action text-xs"
               >
-                <span>💾</span>
+                <CheckCircle2 className="size-4" aria-hidden="true" />
                 <span>Simpan Perubahan</span>
               </button>
             </div>
           </form>
 
-          {/* Card Keamanan Akun & Kredensial */}
-          <div className="bg-white rounded-2xl p-6 border border-[#E5E7EB] shadow-xs space-y-4">
-            <div className="flex items-center gap-2.5 pb-3 border-b border-[#F1F5F9]">
-              <div className="w-8 h-8 rounded-xl bg-[#DCFCE7] text-[#15803D] flex items-center justify-center">
-                <Shield className="w-4 h-4" />
+          <section className="portal-surface space-y-4 p-6">
+            <div className="flex items-center gap-2.5 border-b border-[#e6e4dd] pb-4">
+              <div className="grid size-8 place-items-center rounded-lg bg-[#ecfdf3] text-[#15803d]">
+                <Shield className="size-4" aria-hidden="true" />
               </div>
               <div>
-                <h2 className="font-bold text-sm sm:text-base text-[#0F172A]">
-                  Keamanan Akun & Kredensial
+                <h2 className="font-heading text-base font-bold text-[#0f172a]">
+                  Keamanan Akun
                 </h2>
-                <p className="text-[11px] text-[#64748B]">
-                  Pembaruan rutin kata sandi berkala untuk perlindungan data logistik
+                <p className="text-xs text-[#475569]">
+                  Perbarui kata sandi akun verifikator secara berkala.
                 </p>
               </div>
             </div>
 
             <div className="space-y-3.5">
-              {/* Kata Sandi Saat Ini */}
               <div>
-                <label className="text-xs font-medium text-[#64748B] block mb-1">
+                <label
+                  htmlFor="adm-curr-pw"
+                  className="mb-1 block text-xs font-semibold text-[#0f172a]"
+                >
                   Kata Sandi Saat Ini
                 </label>
                 <div className="relative">
                   <input
+                    id="adm-curr-pw"
                     type={showCurrentPass ? 'text' : 'password'}
                     value={currentPassword}
-                    onChange={e => setCurrentPassword(e.target.value)}
-                    className="w-full bg-[#F0F2FA] rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-[#0F172A] focus:outline-hidden focus:ring-2 focus:ring-[#15803D]"
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className="portal-input pr-11 text-xs"
                   />
                   <button
                     type="button"
                     onClick={() => setShowCurrentPass(!showCurrentPass)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    className="absolute top-1/2 right-1.5 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f5f4ed]"
+                    aria-label={showCurrentPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
                   >
-                    {showCurrentPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    {showCurrentPass ? (
+                      <EyeOff className="size-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="size-4" aria-hidden="true" />
+                    )}
                   </button>
                 </div>
               </div>
 
-              {/* Kata Sandi Baru & Konfirmasi 2 Kolom */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
-                  <label className="text-xs font-medium text-[#64748B] block mb-1">
+                  <label
+                    htmlFor="adm-new-pw"
+                    className="mb-1 block text-xs font-semibold text-[#0f172a]"
+                  >
                     Kata Sandi Baru
                   </label>
                   <div className="relative">
                     <input
+                      id="adm-new-pw"
                       type={showNewPass ? 'text' : 'password'}
                       value={newPassword}
-                      onChange={e => setNewPassword(e.target.value)}
+                      onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Minimal 8 karakter unik"
-                      className="w-full bg-[#F0F2FA] rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-[#0F172A] focus:outline-hidden focus:ring-2 focus:ring-[#15803D]"
+                      className="portal-input pr-11 text-xs"
                     />
                     <button
                       type="button"
                       onClick={() => setShowNewPass(!showNewPass)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      className="absolute top-1/2 right-1.5 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f5f4ed]"
+                      aria-label={showNewPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
                     >
-                      {showNewPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      {showNewPass ? (
+                        <EyeOff className="size-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="size-4" aria-hidden="true" />
+                      )}
                     </button>
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-xs font-medium text-[#64748B] block mb-1">
+                  <label
+                    htmlFor="adm-confirm-pw"
+                    className="mb-1 block text-xs font-semibold text-[#0f172a]"
+                  >
                     Konfirmasi Kata Sandi Baru
                   </label>
                   <div className="relative">
                     <input
+                      id="adm-confirm-pw"
                       type={showConfirmPass ? 'text' : 'password'}
                       value={confirmPassword}
-                      onChange={e => setConfirmPassword(e.target.value)}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Ulangi kata sandi baru"
-                      className="w-full bg-[#F0F2FA] rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-[#0F172A] focus:outline-hidden focus:ring-2 focus:ring-[#15803D]"
+                      className="portal-input pr-11 text-xs"
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirmPass(!showConfirmPass)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      className="absolute top-1/2 right-1.5 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f5f4ed]"
+                      aria-label={showConfirmPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
                     >
-                      {showConfirmPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      {showConfirmPass ? (
+                        <EyeOff className="size-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="size-4" aria-hidden="true" />
+                      )}
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* Bar Lavender Info Kata Sandi */}
-              <div className="bg-[#EEF0FF] rounded-xl p-3 flex items-start gap-2 text-xs text-[#0F172A]">
-                <Info className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
-                <span className="text-[11px] text-[#64748B] leading-relaxed">
-                  Kata sandi wajib mengandung kombinasi huruf besar, angka, dan simbol. Terakhir diperbarui 42 hari yang lalu.
+              <div className="flex items-start gap-2 rounded-xl border border-[#e6e4dd] bg-[#f5f4ed] p-3 text-xs text-[#475569]">
+                <Info className="mt-0.5 size-4 shrink-0 text-[#b45309]" aria-hidden="true" />
+                <span>
+                  Kata sandi wajib mengandung kombinasi huruf besar, angka, dan simbol untuk keamanan akun verifikator.
                 </span>
               </div>
 
               {passError && (
-                <div className="text-xs text-red-600 bg-red-50 p-2.5 rounded-xl border border-red-200">
+                <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
                   {passError}
                 </div>
               )}
 
-              <div className="pt-2 flex justify-end">
+              <div className="flex justify-end pt-1">
                 <button
                   type="button"
                   onClick={handleUpdatePassword}
-                  className="bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+                  className="rescue-action rescue-action-primary motion-action text-xs"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
+                  <RefreshCw className="size-3.5" aria-hidden="true" />
                   <span>Perbarui Kata Sandi</span>
                 </button>
               </div>
             </div>
-          </div>
+          </section>
         </div>
 
-        {/* Right Column (4 cols) */}
-        <div className="col-span-12 lg:col-span-4 space-y-4">
-          {/* Card Kriteria Kurasi Standar */}
-          <div className="bg-white rounded-2xl p-5 border border-[#E5E7EB] shadow-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[#F1F5F9]">
-              <div>
-                <h3 className="font-bold text-sm text-[#0F172A]">Kriteria Kurasi Standar</h3>
-                <p className="text-[11px] text-[#64748B]">
-                  Checklist mandatori verifikasi keamanan pangan
-                </p>
-              </div>
-              <span className="bg-[#EEF0FF] text-[#4F46E5] text-[11px] font-bold px-2 py-0.5 rounded">
-                SOP v2.4
-              </span>
+        <aside className="col-span-12 space-y-4 lg:col-span-4">
+          <section className="portal-surface space-y-4 p-5">
+            <div className="border-b border-[#e6e4dd] pb-3">
+              <h2 className="font-heading text-sm font-bold text-[#0f172a]">
+                Kriteria verifikasi
+              </h2>
+              <p className="mt-0.5 text-[11px] text-[#64748b]">
+                Tiga poin pemeriksaan wajib sebelum batch diterbitkan
+              </p>
             </div>
 
-            {/* 3 Lavender Boxes with Checkmark */}
             <div className="space-y-3">
-              <div className="bg-[#EEF0FF] rounded-xl p-3 flex items-start gap-2.5">
-                <div className="w-5 h-5 rounded-md bg-[#15803D] text-white flex items-center justify-center shrink-0 mt-0.5">
-                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+              {[
+                {
+                  title: 'Kemasan Primer Rapat & Tersegel Utuh',
+                  desc: 'Wadah bebas dari kebocoran atau paparan kontaminasi luar.',
+                },
+                {
+                  title: 'Foto Jelas & Informatif',
+                  desc: 'Mitra menyertakan foto produk yang tampak utuh dan sesuai deskripsi.',
+                },
+                {
+                  title: 'Masa Layak Konsumsi Memadai',
+                  desc: 'Waktu pengambilan tersisa cukup untuk proses penjemputan pengelola.',
+                },
+              ].map((item) => (
+                <div
+                  key={item.title}
+                  className="flex items-start gap-2.5 rounded-xl border border-[#e6e4dd] bg-[#fcfbf8] p-3"
+                >
+                  <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md bg-[#15803d] text-white">
+                    <Check className="size-3.5 stroke-[3]" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h3 className="text-xs font-bold text-[#0f172a]">{item.title}</h3>
+                    <p className="mt-0.5 text-[11px] leading-snug text-[#475569]">{item.desc}</p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="font-bold text-xs text-[#0F172A]">
-                    Kemasan Primer Rapat & Tersegel Utuh
-                  </h4>
-                  <p className="text-[11px] text-[#64748B] mt-0.5 leading-snug">
-                    Wadah bebas dari keretakan, kebocoran, atau paparan kontaminasi luar.
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-[#EEF0FF] rounded-xl p-3 flex items-start gap-2.5">
-                <div className="w-5 h-5 rounded-md bg-[#15803D] text-white flex items-center justify-center shrink-0 mt-0.5">
-                  <Check className="w-3.5 h-3.5 stroke-[3]" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-xs text-[#0F172A]">
-                    Foto Wajib Menampilkan Label Waktu / Tanggal
-                  </h4>
-                  <p className="text-[11px] text-[#64748B] mt-0.5 leading-snug">
-                    Mitra harus menyertakan foto cap waktu produksi atau label kemasan.
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-[#EEF0FF] rounded-xl p-3 flex items-start gap-2.5">
-                <div className="w-5 h-5 rounded-md bg-[#15803D] text-white flex items-center justify-center shrink-0 mt-0.5">
-                  <Check className="w-3.5 h-3.5 stroke-[3]" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-xs text-[#0F172A]">
-                    Masa Layak Konsumsi Minimal 2 Jam
-                  </h4>
-                  <p className="text-[11px] text-[#64748B] mt-0.5 leading-snug">
-                    Waktu konsumsi tersisa minimal 2 jam terhitung sejak lolos verifikasi admin.
-                  </p>
-                </div>
-              </div>
+              ))}
             </div>
 
-            <div className="pt-2 border-t border-[#F1F5F9] flex items-center justify-between text-xs">
-              <span className="text-[#64748B] text-[11px]">
-                🔄 Pembaruan SOP: Versi 2.4 (Aktif)
-              </span>
-              <button
-                type="button"
-                onClick={handleDownloadSOP}
-                className="font-bold text-[#15803D] hover:underline cursor-pointer"
-              >
-                Unduh Panduan →
-              </button>
-            </div>
-          </div>
-
-          {/* Card Tingkat Akurasi Verifikasi */}
-          <div className="bg-white rounded-2xl p-5 border border-[#E5E7EB] shadow-xs flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-[#DCFCE7] text-[#15803D] flex items-center justify-center shrink-0">
-                <Shield className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="font-bold text-xs text-[#0F172A]">Tingkat Akurasi Verifikasi</h4>
-                <p className="text-[11px] text-[#64748B]">99.4% lolos audit higienitas bulanan</p>
-              </div>
-            </div>
-            <span className="bg-[#DCFCE7] text-[#15803D] font-bold text-xs px-2.5 py-1 rounded-md">
-              Tier 1
-            </span>
-          </div>
-        </div>
+            <button
+              type="button"
+              onClick={handleDownloadSOP}
+              className="rescue-action rescue-action-secondary motion-action w-full text-xs"
+            >
+              <Download className="size-3.5 text-[#15803d]" aria-hidden="true" />
+              <span>Unduh Ringkasan SOP (.txt)</span>
+            </button>
+          </section>
+        </aside>
       </div>
     </div>
   );
 }
 
 export default AdminPengaturan;
-

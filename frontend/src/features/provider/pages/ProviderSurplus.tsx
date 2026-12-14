@@ -1,572 +1,552 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle,
-  Bike,
-  ClipboardCheck,
-  Heart,
   Search,
-  SlidersHorizontal,
   ChevronLeft,
   ChevronRight,
   Clock,
-  Thermometer,
   CheckCircle2,
   Download,
   Plus,
-  FileText,
   X,
 } from 'lucide-react';
-import { useProvider, SurplusItem, SurplusStatus } from '../ProviderContext';
+import { useProvider, type SurplusItem, type SurplusStatus } from '../ProviderContext';
+import { ModalShell } from '../../../components/ui/ModalShell';
+import { DonationPhoto } from '../../../components/ui/DonationPhoto';
 
-type FilterKey = 'all' | 'aktif' | 'menunggu' | 'penjemputan' | 'selesai';
+type FilterKey = 'all' | 'aktif' | 'diklaim' | 'selesai';
 
 const PAGE_SIZE = 6;
-
-// ─────────────────────────── Status Pill ────────────────────────────
 
 function StatusPill({ status }: { status: SurplusStatus }) {
   switch (status) {
     case 'siap-jemput':
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#DCFCE7] text-[#15803D]">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#15803D]" /> Siap Jemput
+        <span className="inline-flex items-center rounded-md border border-emerald-200 bg-[#ecfdf3] px-2 py-0.5 text-xs font-semibold text-[#166534]">
+          Tayang
         </span>
       );
     case 'menunggu-kurir':
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFF1E0] text-[#B45309]">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#B45309]" /> Menunggu Kurir
-        </span>
-      );
     case 'dalam-penjemputan':
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#EEF0FF] text-[#4338CA]">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#4338CA]" /> Dalam Penjemputan
+        <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+          Diklaim
         </span>
       );
     case 'tersalurkan':
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-500">
-          <CheckCircle2 className="w-3 h-3" /> Tersalurkan
-        </span>
-      );
-    case 'menunggu-verifikasi':
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">
-          <span className="w-1.5 h-1.5 rounded-full bg-yellow-500" /> Menunggu Verifikasi
+        <span className="inline-flex items-center gap-1 rounded-md border border-[#e6e4dd] bg-[#f5f4ed] px-2 py-0.5 text-xs font-semibold text-[#0f172a]">
+          <CheckCircle2 className="size-3 text-[#15803d]" aria-hidden="true" />
+          Tersalurkan
         </span>
       );
     case 'ditolak':
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-600">
-          <span className="w-1.5 h-1.5 rounded-full bg-red-500" /> Ditolak
+        <span className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700">
+          Ditolak
         </span>
       );
     default:
-      return null;
+      return (
+        <span className="inline-flex items-center rounded-md border border-[#e6e4dd] bg-white px-2 py-0.5 text-xs font-semibold text-[#475569]">
+          Perlu Verifikasi
+        </span>
+      );
   }
 }
-
-// ─────────────────────────── Modals ─────────────────────────────────
-
-function DetailModal({ item, onClose }: { item: SurplusItem; onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
-        <div className="flex items-start justify-between mb-4">
-          <div>
-            <p className="text-xs text-[#64748B] font-mono">{item.batchId}</p>
-            <h3 className="text-base font-bold text-[#0F172A] mt-0.5">{item.name}</h3>
-          </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-[#64748B] hover:bg-gray-100">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <img src={item.photo} alt={item.name} className="w-full h-40 object-cover rounded-xl mb-4" />
-        <div className="space-y-2 text-xs">
-          {[
-            ['Kategori', item.category],
-            ['Jumlah', `${item.quantity} ${item.unit}`],
-            ['Batas Waktu', item.deadline],
-            ['Suhu', item.temperature],
-            ['Asal', item.source],
-            ...(item.recipient ? [['Penerima', item.recipient]] : []),
-            ...(item.recipientTime ? [['Waktu Serah', item.recipientTime]] : []),
-          ].map(([label, value]) => (
-            <div key={label} className="flex justify-between gap-2">
-              <span className="text-[#64748B]">{label}</span>
-              <span className="font-semibold text-[#0F172A] text-right">{value}</span>
-            </div>
-          ))}
-        </div>
-        <button onClick={onClose} className="mt-5 w-full bg-[#15803D] text-white rounded-xl py-2.5 text-sm font-semibold hover:bg-[#166534] transition-colors">
-          Tutup
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function UbahStokModal({ item, onClose, onSave }: { item: SurplusItem; onClose: () => void; onSave: (qty: number) => void }) {
-  const [qty, setQty] = useState(item.quantity);
-  const [toast, setToast] = useState(false);
-
-  function handleSave() {
-    onSave(qty);
-    setToast(true);
-    setTimeout(() => { setToast(false); onClose(); }, 1200);
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      {toast && (
-        <div className="fixed top-4 right-4 z-[60] bg-[#15803D] text-white px-5 py-3 rounded-xl shadow-lg text-sm font-semibold flex items-center gap-2">
-          <CheckCircle className="w-4 h-4" /> Stok berhasil diperbarui
-        </div>
-      )}
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6">
-        <div className="flex items-start justify-between mb-4">
-          <h3 className="text-base font-bold text-[#0F172A]">Ubah Stok</h3>
-          <button onClick={onClose} className="p-1 rounded-lg text-[#64748B] hover:bg-gray-100">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <p className="text-xs text-[#64748B] mb-4">{item.name}</p>
-        <label className="text-sm font-semibold text-[#0F172A] block mb-1.5">Jumlah {item.unit}</label>
-        <input
-          type="number"
-          min={0}
-          value={qty}
-          onChange={e => setQty(Number(e.target.value))}
-          className="w-full h-12 px-4 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 focus:border-[#15803D] transition"
-        />
-        <div className="flex gap-3 mt-5">
-          <button onClick={onClose} className="flex-1 border border-[#E5E7EB] rounded-xl py-2.5 text-sm font-medium text-[#64748B] hover:bg-gray-50">Batal</button>
-          <button onClick={handleSave} className="flex-1 bg-[#15803D] text-white rounded-xl py-2.5 text-sm font-semibold hover:bg-[#166534]">Simpan</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─────────────────────────── Surplus Card ───────────────────────────
-
-function SurplusCard({
-  item,
-  onDetail,
-  onUbahStok,
-}: {
-  item: SurplusItem;
-  onDetail: () => void;
-  onUbahStok: () => void;
-}) {
-  return (
-    <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-4 flex gap-4">
-      {/* Image with status badge overlay */}
-      <div className="relative shrink-0">
-        <img
-          src={item.photo}
-          alt={item.name}
-          className="w-[120px] h-[88px] object-cover rounded-xl"
-        />
-        <div className="absolute top-2 left-2">
-          <StatusPill status={item.status} />
-        </div>
-      </div>
-
-      {/* Content */}
-      <div className="flex-1 min-w-0">
-        {/* Top row */}
-        <div className="flex items-start justify-between gap-2 mb-1">
-          <div className="flex items-center gap-2 flex-wrap min-w-0">
-            <span className="text-xs font-semibold text-[#B45309]">{item.category}</span>
-            <span className="text-xs font-mono text-[#64748B]">• {item.batchId}</span>
-          </div>
-          <span className="text-xs font-bold text-[#15803D] bg-[#DCFCE7] px-2 py-0.5 rounded-full shrink-0">
-            {item.quantity} {item.unit}
-          </span>
-        </div>
-
-        <p className="font-bold text-[#0F172A] text-sm mb-2">{item.name}</p>
-
-        {/* Chips */}
-        <div className="flex items-center gap-2 flex-wrap mb-2.5">
-          <span className="flex items-center gap-1 text-xs text-[#64748B] bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-full">
-            <Clock className="w-3 h-3" /> {item.deadline}
-          </span>
-          <span className="flex items-center gap-1 text-xs text-[#64748B] bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-full">
-            <Thermometer className="w-3 h-3" /> {item.temperature}
-          </span>
-          {item.status === 'menunggu-kurir' && item.courier && (
-            <span className="flex items-center gap-1 text-xs text-[#B45309] bg-[#FFF1E0] px-2 py-0.5 rounded-full font-medium">
-              <Bike className="w-3 h-3" /> {item.courier} • {item.courierEta}
-            </span>
-          )}
-          {item.status === 'dalam-penjemputan' && item.courierVehicle && (
-            <span className="flex items-center gap-1 text-xs text-[#4338CA] bg-[#EEF0FF] px-2 py-0.5 rounded-full font-medium">
-              <Bike className="w-3 h-3" /> {item.courierVehicle}
-            </span>
-          )}
-          {item.status === 'tersalurkan' && item.recipient && (
-            <span className="flex items-center gap-1 text-xs text-[#15803D] bg-[#DCFCE7] px-2 py-0.5 rounded-full font-medium">
-              <CheckCircle2 className="w-3 h-3" /> {item.recipient}
-            </span>
-          )}
-          {item.status === 'tersalurkan' && item.recipientTime && (
-            <span className="flex items-center gap-1 text-xs text-[#64748B] bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-full">
-              <CheckCircle2 className="w-3 h-3 text-[#15803D]" /><CheckCircle2 className="w-3 h-3 text-[#15803D] -ml-2" /> {item.recipientTime}
-            </span>
-          )}
-        </div>
-
-        {/* Action buttons */}
-        <div className="flex items-center justify-end gap-2">
-          {(item.status === 'siap-jemput' || item.status === 'menunggu-verifikasi') && (
-            <>
-              <button onClick={onUbahStok} className="text-xs border border-[#E5E7EB] bg-[#EEF0FF] text-[#4338CA] rounded-lg px-3 py-1.5 font-medium hover:bg-[#E0E7FF] transition-colors">
-                Ubah Stok
-              </button>
-              <button onClick={onDetail} className="text-xs bg-[#15803D] text-white rounded-lg px-3 py-1.5 font-semibold hover:bg-[#166534] transition-colors">
-                Detail
-              </button>
-            </>
-          )}
-          {item.status === 'menunggu-kurir' && (
-            <>
-              <button onClick={onDetail} className="text-xs bg-[#FFF1E0] text-[#B45309] border border-[#FDE68A] rounded-lg px-3 py-1.5 font-medium hover:bg-[#FEF3C7] transition-colors">
-                Pantau Kurir
-              </button>
-              <button onClick={onDetail} className="text-xs border border-[#E5E7EB] rounded-lg px-3 py-1.5 font-medium text-[#64748B] hover:bg-gray-50 transition-colors">
-                Detail
-              </button>
-            </>
-          )}
-          {item.status === 'dalam-penjemputan' && (
-            <button onClick={onDetail} className="text-xs border border-[#E5E7EB] rounded-lg px-3 py-1.5 font-medium text-[#64748B] hover:bg-gray-50 transition-colors">
-              Lihat Rincian
-            </button>
-          )}
-          {item.status === 'tersalurkan' && (
-            <button onClick={onDetail} className="flex items-center gap-1.5 text-xs bg-[#DCFCE7] text-[#15803D] rounded-lg px-3 py-1.5 font-semibold hover:bg-[#BBF7D0] transition-colors">
-              <FileText className="w-3.5 h-3.5" /> Bukti Terima
-            </button>
-          )}
-          {item.status === 'ditolak' && (
-            <button onClick={onDetail} className="text-xs bg-red-50 text-red-600 border border-red-200 rounded-lg px-3 py-1.5 font-medium hover:bg-red-100 transition-colors">
-              Lihat Alasan
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─────────────────────────── Main Page ──────────────────────────────
 
 export default function ProviderSurplus() {
   const navigate = useNavigate();
-  const { surplusList, updateSurplus } = useProvider();
+  const { surplusList, loading, updateSurplus, deleteSurplus, accountData } = useProvider();
 
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
   const [search, setSearch] = useState('');
-  const [sortOrder, setSortOrder] = useState('deadline');
+  const [sortOrder, setSortOrder] = useState<'deadline' | 'name' | 'quantity'>('deadline');
   const [page, setPage] = useState(1);
   const [detailItem, setDetailItem] = useState<SurplusItem | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   const [ubahStokItem, setUbahStokItem] = useState<SurplusItem | null>(null);
+  const [qtyInput, setQtyInput] = useState<number>(0);
+  const [savingQty, setSavingQty] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // Stat counts
-  const aktifCount = surplusList.filter(i => i.status === 'siap-jemput').length;
-  const penjemputanCount = surplusList.filter(i => i.status === 'menunggu-kurir' || i.status === 'dalam-penjemputan').length;
-  const tersalurkanCount = surplusList.filter(i => i.status === 'tersalurkan').length;
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 2500);
+  };
 
-  // Filter labels with live counts
+  const aktifCount = surplusList.filter((i) => i.status === 'siap-jemput').length;
+  const diklaimCount = surplusList.filter(
+    (i) => i.status === 'menunggu-kurir' || i.status === 'dalam-penjemputan'
+  ).length;
+  const tersalurkanCount = surplusList.filter((i) => i.status === 'tersalurkan').length;
+
   const filters: { key: FilterKey; label: string }[] = [
     { key: 'all', label: `Semua (${surplusList.length})` },
-    { key: 'aktif', label: `Aktif & Tersedia (${aktifCount})` },
-    { key: 'menunggu', label: `Menunggu Kurir (${surplusList.filter(i => i.status === 'menunggu-kurir').length})` },
-    { key: 'penjemputan', label: `Dalam Penjemputan (${surplusList.filter(i => i.status === 'dalam-penjemputan').length})` },
-    { key: 'selesai', label: `Selesai / Terdistribusi (${tersalurkanCount})` },
+    { key: 'aktif', label: `Tersedia (${aktifCount})` },
+    { key: 'diklaim', label: `Sedang Diklaim (${diklaimCount})` },
+    { key: 'selesai', label: `Tersalurkan (${tersalurkanCount})` },
   ];
 
   const filtered = useMemo(() => {
-    let list = surplusList;
-    if (activeFilter === 'aktif') list = list.filter(i => i.status === 'siap-jemput');
-    else if (activeFilter === 'menunggu') list = list.filter(i => i.status === 'menunggu-kurir');
-    else if (activeFilter === 'penjemputan') list = list.filter(i => i.status === 'dalam-penjemputan');
-    else if (activeFilter === 'selesai') list = list.filter(i => i.status === 'tersalurkan' || i.status === 'ditolak');
+    let list = [...surplusList];
+    if (activeFilter === 'aktif') list = list.filter((i) => i.status === 'siap-jemput');
+    else if (activeFilter === 'diklaim')
+      list = list.filter(
+        (i) => i.status === 'menunggu-kurir' || i.status === 'dalam-penjemputan'
+      );
+    else if (activeFilter === 'selesai') list = list.filter((i) => i.status === 'tersalurkan');
 
     if (search.trim()) {
       const q = search.toLowerCase();
-      list = list.filter(i =>
-        i.name.toLowerCase().includes(q) ||
-        i.category.toLowerCase().includes(q) ||
-        i.batchId.toLowerCase().includes(q)
+      list = list.filter(
+        (i) =>
+          i.name.toLowerCase().includes(q) ||
+          i.category.toLowerCase().includes(q) ||
+          i.batchId.toLowerCase().includes(q)
       );
     }
+
+    if (sortOrder === 'name') {
+      list.sort((a, b) => a.name.localeCompare(b.name));
+    } else if (sortOrder === 'quantity') {
+      list.sort((a, b) => b.quantity - a.quantity);
+    } else {
+      list.sort((a, b) => {
+        const ta = a.pickupDeadlineRaw ? new Date(a.pickupDeadlineRaw).getTime() : 0;
+        const tb = b.pickupDeadlineRaw ? new Date(b.pickupDeadlineRaw).getTime() : 0;
+        return ta - tb;
+      });
+    }
+
     return list;
-  }, [surplusList, activeFilter, search]);
+  }, [surplusList, activeFilter, search, sortOrder]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  function handleFilterChange(key: FilterKey) {
-    setActiveFilter(key);
-    setPage(1);
+  function handleExportLog() {
+    const csvRows = [
+      'ID,Batch,Nama,Kategori,Berat,Satuan,Status,Batas Ambil,Asal',
+      ...surplusList.map(
+        (s) =>
+          `"${s.id}","${s.batchId}","${s.name}","${s.category}","${s.quantity}","${s.unit}","${s.status}","${s.deadline}","${s.source}"`
+      ),
+    ];
+    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `surplus_log_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  async function handleSaveQty() {
+    if (!ubahStokItem || savingQty) return;
+    setSavingQty(true);
+    const res = await updateSurplus(ubahStokItem.id, { quantity: qtyInput });
+    setSavingQty(false);
+    setUbahStokItem(null);
+    showToast(res.success ? 'Berat donasi diperbarui.' : res.message || 'Gagal memperbarui.');
+  }
+
+  async function handleConfirmDelete() {
+    if (!confirmDeleteId || deleting) return;
+    setDeleting(true);
+    const res = await deleteSurplus(confirmDeleteId);
+    setDeleting(false);
+    setConfirmDeleteId(null);
+    setDetailItem(null);
+    showToast(res.success ? 'Batch donasi dihapus.' : res.message || 'Gagal menghapus.');
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F8FD] p-6">
-      {/* Modals */}
-      {detailItem && <DetailModal item={detailItem} onClose={() => setDetailItem(null)} />}
-      {ubahStokItem && (
-        <UbahStokModal
-          item={ubahStokItem}
-          onClose={() => setUbahStokItem(null)}
-          onSave={(qty) => { updateSurplus(ubahStokItem.id, { quantity: qty }); }}
-        />
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
+      {toastMsg && (
+        <div
+          role="status"
+          className="motion-enter fixed top-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-[#166534] bg-[#15803d] px-4 py-3 text-xs font-semibold text-white shadow-lg"
+        >
+          <CheckCircle className="size-4" aria-hidden="true" />
+          <span>{toastMsg}</span>
+        </div>
       )}
 
-      {/* Top badge row */}
-      <div className="flex items-center gap-3 mb-4 flex-wrap">
-        <div className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
-          <span className="w-4 h-4 rounded bg-[#EEF0FF] flex items-center justify-center">🏪</span>
-          <span className="font-semibold text-[#0F172A]">Dapur Grand Bakery</span>
-          <span>•</span>
-          <span>Outlet Sahid</span>
-        </div>
-        <span className="text-xs font-semibold text-[#15803D]">● Siaga Penyaluran Aktif</span>
-      </div>
+      <ModalShell open={detailItem !== null} onClose={() => setDetailItem(null)} titleId="surplus-detail-title">
+        {detailItem && (
+          <div>
+            <div className="mb-4 flex items-start justify-between gap-2">
+              <div>
+                <p className="font-mono text-xs text-[#64748b]">{detailItem.batchId}</p>
+                <h3 id="surplus-detail-title" className="font-heading mt-0.5 text-base font-bold text-[#0f172a]">
+                  {detailItem.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailItem(null)}
+                className="inline-flex size-10 items-center justify-center rounded-lg text-[#475569] hover:bg-[#f5f4ed]"
+                aria-label="Tutup modal detail"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+            <DonationPhoto
+              src={detailItem.photo}
+              title={detailItem.name}
+              className="mb-4 aspect-[16/9] w-full rounded-xl object-cover"
+            />
+            <dl className="space-y-2 text-xs">
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#475569]">Kategori</dt>
+                <dd className="font-semibold text-[#0f172a]">{detailItem.category}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#475569]">Jumlah</dt>
+                <dd className="font-semibold text-[#0f172a]">
+                  {detailItem.quantity} {detailItem.unit}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#475569]">Batas Waktu</dt>
+                <dd className="font-semibold text-[#0f172a]">{detailItem.deadline}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#475569]">Asal</dt>
+                <dd className="font-semibold text-[#0f172a]">{detailItem.source}</dd>
+              </div>
+            </dl>
+                  {detailItem.reviewNote && (
+                    <div className="mt-3 rounded-lg border border-[#e6e4dd] bg-[#fcfbf8] p-3 text-xs text-[#475569]">
+                      <span className="block font-semibold text-[#0f172a]">Catatan Verifikator</span>
+                      <span className="mt-0.5 block">{detailItem.reviewNote}</span>
+                    </div>
+                  )}
+                  <div className="mt-5 flex gap-2.5">
+                    {!detailItem.hasActiveClaim && detailItem.status !== 'tersalurkan' && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(detailItem.id)}
+                        className="inline-flex min-h-11 items-center justify-center rounded-xl border border-rose-200 px-4 text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-50"
+                      >
+                        Hapus
+                      </button>
+                    )}
+              <button
+                type="button"
+                onClick={() => setDetailItem(null)}
+                className="rescue-action rescue-action-primary motion-action flex-1"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        )}
+      </ModalShell>
 
-      {/* Page heading */}
-      <div className="flex items-start justify-between gap-4 mb-5 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold text-[#0F172A] font-['Plus_Jakarta_Sans',sans-serif]">Surplus Saya</h1>
-          <p className="text-sm text-[#64748B] mt-1">Kelola ketersediaan donasi dan status penjemputan mitra.</p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button className="flex items-center gap-1.5 border border-[#E5E7EB] bg-white text-[#64748B] rounded-xl px-4 py-2 text-sm font-medium hover:bg-gray-50 transition-colors">
-            <Download className="w-4 h-4" /> Ekspor Log
+      <ModalShell
+        open={confirmDeleteId !== null}
+        onClose={() => setConfirmDeleteId(null)}
+        titleId="confirm-delete-title"
+        maxWidthClass="max-w-sm"
+      >
+        <h3 id="confirm-delete-title" className="font-heading text-base font-bold text-[#0f172a]">
+          Hapus Batch Donasi?
+        </h3>
+        <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
+          Data donasi yang dihapus tidak dapat dipulihkan dan tidak lagi tampil bagi pengelola.
+        </p>
+        <div className="mt-5 flex gap-2.5">
+          <button
+            type="button"
+            onClick={() => setConfirmDeleteId(null)}
+            className="rescue-action rescue-action-secondary flex-1"
+          >
+            Batal
           </button>
           <button
-            onClick={() => navigate('/provider/surplus/baru')}
-            className="flex items-center gap-1.5 bg-[#15803D] text-white rounded-xl px-4 py-2 text-sm font-semibold hover:bg-[#166534] transition-colors"
+            type="button"
+            onClick={handleConfirmDelete}
+            disabled={deleting}
+            className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-50"
           >
-            <Plus className="w-4 h-4" /> Tambah Surplus Baru
+            {deleting ? 'Menghapus...' : 'Ya, Hapus'}
+          </button>
+        </div>
+      </ModalShell>
+
+      <ModalShell
+        open={ubahStokItem !== null}
+        onClose={() => setUbahStokItem(null)}
+        titleId="ubah-stok-title"
+        maxWidthClass="max-w-sm"
+      >
+        {ubahStokItem && (
+          <div>
+            <div className="mb-3 flex items-start justify-between">
+              <h3 id="ubah-stok-title" className="font-heading text-base font-bold text-[#0f172a]">
+                Ubah Berat Donasi
+              </h3>
+              <button
+                type="button"
+                onClick={() => setUbahStokItem(null)}
+                className="inline-flex size-10 items-center justify-center rounded-lg text-[#475569] hover:bg-[#f5f4ed]"
+                aria-label="Tutup ubah berat"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="mb-4 text-xs text-[#475569]">{ubahStokItem.name}</p>
+            <label htmlFor="stok-input" className="mb-1.5 block text-sm font-semibold text-[#0f172a]">
+              Berat ({ubahStokItem.unit})
+            </label>
+            <input
+              id="stok-input"
+              type="number"
+              min={0.1}
+              step="0.1"
+              value={qtyInput}
+              onChange={(e) => setQtyInput(Number(e.target.value))}
+              className="portal-input"
+            />
+            <div className="mt-5 flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setUbahStokItem(null)}
+                className="rescue-action rescue-action-secondary flex-1"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveQty}
+                disabled={savingQty || qtyInput <= 0}
+                className="rescue-action rescue-action-primary motion-action flex-1 disabled:opacity-50"
+              >
+                {savingQty ? 'Menyimpan...' : 'Simpan'}
+              </button>
+            </div>
+          </div>
+        )}
+      </ModalShell>
+
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#e6e4dd] pb-5">
+        <div>
+          <p className="text-xs font-semibold text-[#475569]">{accountData.name}</p>
+          <h1 className="font-heading mt-0.5 text-2xl font-extrabold tracking-tight text-[#0f172a]">
+            Surplus Saya
+          </h1>
+          <p className="mt-1 text-sm text-[#475569]">
+            Kelola ketersediaan donasi dan status klaim pengelola.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleExportLog}
+            disabled={surplusList.length === 0}
+            className="rescue-action rescue-action-secondary motion-action disabled:opacity-50"
+          >
+            <Download className="size-4" aria-hidden="true" />
+            <span>Ekspor Log</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/provider/surplus/baru')}
+            className="rescue-action rescue-action-primary motion-action"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            <span>Tambah donasi</span>
           </button>
         </div>
       </div>
 
-      {/* Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
-          { label: 'Aktif Tersedia', value: `${aktifCount} Paket`, icon: <CheckCircle className="w-4 h-4 text-[#15803D]" />, bg: 'bg-[#DCFCE7]' },
-          { label: 'Penjemputan', value: `${penjemputanCount} Paket`, icon: <Bike className="w-4 h-4 text-[#B45309]" />, bg: 'bg-[#FFF1E0]' },
-          { label: 'Tersalurkan', value: `${tersalurkanCount} Paket`, icon: <ClipboardCheck className="w-4 h-4 text-[#4338CA]" />, bg: 'bg-[#EEF0FF]' },
-          { label: 'Terselamatkan', value: '2.840 Porsi', icon: <Heart className="w-4 h-4 text-[#15803D]" />, bg: 'bg-[#DCFCE7]' },
-        ].map(({ label, value, icon, bg }) => (
-          <div key={label} className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-4">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-medium text-[#64748B] uppercase tracking-wide">{label}</span>
-              <div className={`w-8 h-8 ${bg} rounded-xl flex items-center justify-center`}>{icon}</div>
-            </div>
-            <p className="text-xl font-bold text-[#0F172A]">{value}</p>
+          { label: 'Total Batch', value: `${surplusList.length} Batch` },
+          { label: 'Tersedia', value: `${aktifCount} Batch` },
+          { label: 'Sedang Diklaim', value: `${diklaimCount} Batch` },
+          { label: 'Tersalurkan', value: `${tersalurkanCount} Batch` },
+        ].map(({ label, value }) => (
+          <div key={label} className="portal-surface p-4">
+            <p className="text-xs font-medium text-[#475569]">{label}</p>
+            <p className="font-heading mt-1 text-xl font-extrabold text-[#0f172a] tabular-nums">
+              {value}
+            </p>
           </div>
         ))}
       </div>
 
-      {/* Main 2-column layout */}
-      <div className="flex gap-6 items-start">
-        {/* LEFT COLUMN */}
-        <div className="flex-1 min-w-0">
-          {/* Search + Sort */}
-          <div className="flex items-center gap-3 mb-4">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9CA3AF]" />
-              <input
-                type="text"
-                value={search}
-                onChange={e => { setSearch(e.target.value); setPage(1); }}
-                placeholder="Cari nama makanan, kategori, atau ID batch surplus..."
-                className="w-full pl-9 pr-4 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#15803D]/25 focus:border-[#15803D] text-[#0F172A] placeholder-[#9CA3AF]"
-              />
-            </div>
-            <div className="flex items-center gap-1 border border-[#E5E7EB] bg-white rounded-xl px-3 py-2.5 shrink-0">
-              <span className="text-xs text-[#64748B] font-medium whitespace-nowrap">Urutkan:</span>
-              <select
-                value={sortOrder}
-                onChange={e => setSortOrder(e.target.value)}
-                className="text-xs text-[#0F172A] font-semibold bg-transparent focus:outline-none cursor-pointer"
-              >
-                <option value="deadline">Batas Waktu Terdekat</option>
-                <option value="name">Nama A–Z</option>
-                <option value="quantity">Porsi Terbanyak</option>
-              </select>
-            </div>
-            <button className="w-10 h-10 flex items-center justify-center border border-[#E5E7EB] bg-white rounded-xl text-[#64748B] hover:bg-gray-50 transition-colors shrink-0">
-              <SlidersHorizontal className="w-4 h-4" />
-            </button>
-          </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <label className="relative flex-1">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#64748b]"
+            aria-hidden="true"
+          />
+          <span className="sr-only">Cari surplus</span>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Cari nama makanan, kategori, atau kode batch..."
+            className="portal-input pl-10 pr-4"
+          />
+        </label>
 
-          {/* Filter pills */}
-          <div className="flex items-center gap-2 mb-4 flex-wrap">
-            {filters.map(f => (
-              <button
-                key={f.key}
-                onClick={() => handleFilterChange(f.key)}
-                className={`text-xs px-4 py-1.5 rounded-full font-semibold transition-colors border ${
-                  activeFilter === f.key
-                    ? 'bg-[#15803D] border-[#15803D] text-white'
-                    : 'bg-white border-[#E5E7EB] text-[#64748B] hover:bg-gray-50'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
+        <label className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-[#475569]">Urutkan:</span>
+          <select
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value as 'deadline' | 'name' | 'quantity')}
+            className="landing-field px-3 text-xs font-semibold"
+          >
+            <option value="deadline">Batas Waktu Terdekat</option>
+            <option value="name">Nama A-Z</option>
+            <option value="quantity">Berat Terbanyak</option>
+          </select>
+        </label>
+      </div>
 
-          {/* List */}
-          <div className="space-y-3">
-            {paged.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-10 text-center text-[#64748B] text-sm">
-                Tidak ada surplus yang cocok.
-              </div>
-            ) : (
-              paged.map(item => (
-                <SurplusCard
-                  key={item.id}
-                  item={item}
-                  onDetail={() => setDetailItem(item)}
-                  onUbahStok={() => setUbahStokItem(item)}
-                />
-              ))
-            )}
-          </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {filters.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            onClick={() => {
+              setActiveFilter(f.key);
+              setPage(1);
+            }}
+            className={`min-h-11 rounded-xl border px-4 text-xs font-semibold transition-colors ${
+              activeFilter === f.key
+                ? 'border-[#15803d] bg-[#15803d] text-white'
+                : 'border-[#e6e4dd] bg-white text-[#475569] hover:bg-[#f5f4ed] hover:text-[#0f172a]'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
 
-          {/* Pagination */}
-          <div className="flex items-center justify-between mt-5">
-            <p className="text-sm text-[#64748B]">
-              Menampilkan <span className="font-bold text-[#0F172A]">{Math.min(PAGE_SIZE * page, filtered.length)}</span> dari <span className="font-bold text-[#0F172A]">{filtered.length}</span> makanan surplus
-            </p>
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => setPage(p => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="w-8 h-8 flex items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#64748B] hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => (
-                <button
-                  key={p}
-                  onClick={() => setPage(p)}
-                  className={`w-8 h-8 flex items-center justify-center rounded-lg text-sm font-semibold transition-colors ${
-                    page === p ? 'bg-[#15803D] text-white' : 'border border-[#E5E7EB] bg-white text-[#64748B] hover:bg-gray-50'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
-              <button
-                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-                className="w-8 h-8 flex items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#64748B] hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+      {loading ? (
+        <p role="status" className="portal-surface p-10 text-center text-sm text-[#475569]">
+          Memuat daftar surplus...
+        </p>
+      ) : paged.length === 0 ? (
+        <div className="portal-surface border-dashed p-10 text-center text-sm text-[#475569]">
+          Tidak ada surplus yang sesuai dengan filter saat ini.
         </div>
-
-        {/* RIGHT COLUMN */}
-        <div className="w-72 shrink-0 flex flex-col gap-4">
-          {/* Status Penjemputan Langsung */}
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-bold text-[#0F172A]">Status Penjemputan Langsung</h3>
-              <span className="text-xs font-semibold bg-[#DCFCE7] text-[#15803D] px-2 py-0.5 rounded-full">2 Aktif</span>
-            </div>
-
-            {/* Map */}
-            <div className="rounded-xl overflow-hidden mb-3" style={{ height: 120 }}>
-              <svg width="100%" height="120" viewBox="0 0 280 120" xmlns="http://www.w3.org/2000/svg">
-                <rect width="280" height="120" fill="#E8F0F8" />
-                <line x1="0" y1="60" x2="280" y2="60" stroke="#CBD5E1" strokeWidth="10" />
-                <line x1="0" y1="30" x2="280" y2="30" stroke="#D1D5DB" strokeWidth="5" />
-                <line x1="70" y1="0" x2="70" y2="120" stroke="#D1D5DB" strokeWidth="5" />
-                <line x1="180" y1="0" x2="180" y2="120" stroke="#D1D5DB" strokeWidth="5" />
-                <text x="8" y="55" fontSize="7" fill="#6B7280" fontFamily="sans-serif">Jl. Sudirman</text>
-                <polyline points="40,60 70,60 180,60 180,30 240,30" stroke="#15803D" strokeWidth="2.5" strokeDasharray="5 2.5" fill="none" strokeLinecap="round" />
-                <circle cx="40" cy="60" r="8" fill="#15803D" />
-                <text x="40" y="64" textAnchor="middle" fill="white" fontSize="7" fontWeight="bold" fontFamily="sans-serif">A</text>
-                <circle cx="240" cy="30" r="8" fill="#B45309" />
-                <text x="240" y="34" textAnchor="middle" fill="white" fontSize="7" fontWeight="bold" fontFamily="sans-serif">B</text>
-                {/* Kurir pill */}
-                <rect x="85" y="10" width="90" height="14" rx="7" fill="#15803D" opacity="0.9" />
-                <text x="130" y="20" textAnchor="middle" fill="white" fontSize="7" fontFamily="sans-serif">B 3821 SJK</text>
-              </svg>
-            </div>
-
-            <div className="bg-[#FFF1E0] rounded-xl px-3 py-2 mb-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold text-[#0F172A]">Kurir FoodRescue #</p>
-                  <p className="text-[11px] text-[#64748B]">B 3821 SJK</p>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {paged.map((item) => (
+            <article
+              key={item.id}
+              className="motion-card flex flex-col gap-4 rounded-xl border border-[#e6e4dd] bg-white p-4 sm:flex-row"
+            >
+              <div className="relative shrink-0 overflow-hidden rounded-lg bg-[#f5f4ed] sm:w-32">
+                <DonationPhoto
+                  src={item.photo}
+                  title={item.name}
+                  className="aspect-[16/10] w-full object-cover sm:h-full"
+                />
+                <div className="absolute top-2 left-2">
+                  <StatusPill status={item.status} />
                 </div>
-                <span className="text-xs font-bold text-[#B45309] bg-[#FFF1E0] px-2 py-0.5 rounded-full">~8 Menit</span>
               </div>
-              <p className="text-[11px] text-[#64748B] mt-1">Jl. Sudirman menuju Dapur Sahid</p>
-              <p className="text-[11px] text-[#64748B]">1.4 km lagi</p>
-            </div>
 
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[#64748B]">Area Serah Terima: Loading Dock B2</span>
-              <span className="font-bold text-[#15803D]">Standby Siap</span>
-            </div>
-          </div>
-
-          {/* Pedoman Higienitas */}
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-4">
-            <h3 className="text-sm font-bold text-[#0F172A]">Pedoman Higienitas Serah Terima</h3>
-            <p className="text-[11px] text-[#64748B] mt-0.5 mb-3">Protokol Keamanan Pangan Resmi</p>
-            <div className="flex flex-col gap-2.5">
-              {[
-                { label: 'Label & Jam', desc: 'Batas konsumsi tercantum jelas' },
-                { label: 'Segel Higienis', desc: 'Makanan tersegel rapat' },
-                { label: 'Suhu Aman', desc: 'Tetap di chiller hingga dijemput' },
-              ].map(({ label, desc }) => (
-                <div key={label} className="flex items-start gap-2.5">
-                  <div className="w-5 h-5 rounded-full bg-[#DCFCE7] flex items-center justify-center shrink-0 mt-0.5">
-                    <CheckCircle2 className="w-3 h-3 text-[#15803D]" />
+              <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-xs font-medium text-[#475569]">
+                      {item.category} · <span className="font-mono">{item.batchId}</span>
+                    </span>
+                    <span className="shrink-0 rounded-md bg-[#ecfdf3] px-2 py-0.5 text-xs font-bold text-[#166534]">
+                      {item.quantity} {item.unit}
+                    </span>
                   </div>
-                  <p className="text-xs text-[#64748B]">
-                    <span className="font-semibold text-[#0F172A]">{label}:</span> {desc}
+                  <h2 className="mt-1 truncate font-heading text-sm font-bold text-[#0f172a]">
+                    {item.name}
+                  </h2>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-[#475569]">
+                    <Clock className="size-3.5" aria-hidden="true" />
+                    <span>{item.deadline}</span>
                   </p>
                 </div>
-              ))}
-            </div>
-            <div className="mt-3 pt-3 border-t border-[#E5E7EB] flex items-center justify-between">
-              <span className="text-[11px] text-[#64748B]">Standard Audit ISO 22000</span>
-              <button className="text-xs text-[#15803D] font-bold hover:underline">Lihat SOP Lengkap ↗</button>
-            </div>
-          </div>
 
-          {/* Efisiensi Penyaluran */}
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-4">
-            <div className="flex items-center justify-between mb-1">
-              <h3 className="text-sm font-semibold text-[#0F172A]">Efisiensi Penyaluran Hari Ini</h3>
-              <span className="text-lg font-bold text-[#15803D]">94.2%</span>
-            </div>
-            <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden flex mt-2 mb-3">
-              <div className="h-full bg-[#15803D]" style={{ width: '78%' }} />
-              <div className="h-full bg-[#F59E0B]" style={{ width: '16%' }} />
-            </div>
-            <div className="flex items-center gap-4 text-xs text-[#64748B]">
-              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#15803D]" /> Tersalurkan (78%)</span>
-              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]" /> Siap Dijemput (16%)</span>
-            </div>
-          </div>
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#e6e4dd] pt-2.5">
+                  {(item.status === 'siap-jemput' || item.status === 'menunggu-verifikasi') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQtyInput(item.quantity);
+                        setUbahStokItem(item);
+                      }}
+                      className="inline-flex min-h-10 items-center rounded-lg border border-[#e6e4dd] bg-[#fcfbf8] px-3 text-xs font-semibold text-[#0f172a] hover:bg-[#f5f4ed]"
+                    >
+                      Ubah Berat
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setDetailItem(item)}
+                    className="inline-flex min-h-10 items-center rounded-lg bg-[#15803d] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#166534]"
+                  >
+                    Detail
+                  </button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <p className="text-xs text-[#475569]">
+          Menampilkan <strong className="text-[#0f172a]">{paged.length}</strong> dari{' '}
+          <strong className="text-[#0f172a]">{filtered.length}</strong> batch donasi
+        </p>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page === 1}
+            className="inline-flex size-10 items-center justify-center rounded-lg border border-[#e6e4dd] bg-white text-[#475569] hover:bg-[#f5f4ed] disabled:opacity-40"
+            aria-label="Halaman sebelumnya"
+          >
+            <ChevronLeft className="size-4" aria-hidden="true" />
+          </button>
+          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => setPage(p)}
+              className={`inline-flex size-10 items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
+                page === p
+                  ? 'bg-[#15803d] text-white'
+                  : 'border border-[#e6e4dd] bg-white text-[#475569] hover:bg-[#f5f4ed]'
+              }`}
+            >
+              {p}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page === totalPages}
+            className="inline-flex size-10 items-center justify-center rounded-lg border border-[#e6e4dd] bg-white text-[#475569] hover:bg-[#f5f4ed] disabled:opacity-40"
+            aria-label="Halaman berikutnya"
+          >
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </button>
         </div>
       </div>
     </div>

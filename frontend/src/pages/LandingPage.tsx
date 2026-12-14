@@ -6,7 +6,7 @@ import { KomitmenHigienitas } from '../features/landing/components/KomitmenHigie
 
 export function LandingPage() {
   return (
-    <main className="min-h-screen bg-[#FAFBFA]">
+    <main className="min-h-screen bg-[#fcfbf8]">
       <Hero />
       <Katalog />
       <CaraKerja />
