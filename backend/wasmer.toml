@@ -1,3 +1,4 @@
+# Wasmer Edge configuration for FoodRescue Laravel API
 [dependencies]
 "php/php" = "=8.3.4"
 
