@@ -1,452 +1,375 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Archive,
   Heart,
-  ShieldCheck,
+  PackageCheck,
   ChevronRight,
   Clock,
-  Truck,
   CheckCircle2,
-  Bike,
   Download,
   Plus,
-  MapPin,
-  Leaf,
+  X,
 } from 'lucide-react';
-import { useProvider } from '../ProviderContext';
-import type { SurplusItem } from '../ProviderContext';
-
-// ─────────────────────────── Status Badge ───────────────────────────
+import { useProvider, type SurplusItem } from '../ProviderContext';
+import { ModalShell } from '../../../components/ui/ModalShell';
+import { DonationPhoto } from '../../../components/ui/DonationPhoto';
 
 function StatusBadge({ status }: { status: SurplusItem['status'] }) {
   switch (status) {
     case 'siap-jemput':
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-white text-[#15803D] shadow-sm border border-[#DCFCE7]">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#15803D] inline-block" />
-          Siap Dijemput
+        <span className="inline-flex items-center rounded-md border border-emerald-200 bg-[#ecfdf3] px-2.5 py-1 text-xs font-semibold text-[#166534]">
+          Tayang
         </span>
       );
     case 'menunggu-kurir':
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#FFF1E0] text-[#B45309]">
-          ⏳ Menunggu Kurir
-        </span>
-      );
     case 'dalam-penjemputan':
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#EEF0FF] text-[#4338CA]">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#4338CA] inline-block" />
-          Dalam Penjemputan
+        <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+          Sudah Diklaim
         </span>
       );
     case 'tersalurkan':
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#DCFCE7] text-[#15803D]">
-          <CheckCircle2 className="w-3 h-3" /> Tersalurkan
+        <span className="inline-flex items-center gap-1 rounded-md border border-[#e6e4dd] bg-[#f5f4ed] px-2.5 py-1 text-xs font-semibold text-[#0f172a]">
+          <CheckCircle2 className="size-3.5 text-[#15803d]" aria-hidden="true" />
+          Tersalurkan
         </span>
       );
-    case 'menunggu-verifikasi':
+    case 'ditolak':
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">
-          <span className="w-1.5 h-1.5 rounded-full bg-yellow-500 inline-block" />
-          Menunggu Verifikasi
+        <span className="inline-flex items-center rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">
+          Ditolak
         </span>
       );
     default:
-      return null;
+      return (
+        <span className="inline-flex items-center rounded-md border border-[#e6e4dd] bg-white px-2.5 py-1 text-xs font-semibold text-[#475569]">
+          Perlu Verifikasi
+        </span>
+      );
   }
 }
 
-// ─────────────────────────── Static Map ─────────────────────────────
-
-function StatusPenjemputanMap() {
-  return (
-    <div className="rounded-xl overflow-hidden mb-3" style={{ height: 160 }}>
-      <svg width="100%" height="160" viewBox="0 0 320 160" xmlns="http://www.w3.org/2000/svg">
-        <rect width="320" height="160" fill="#EEF2F7" />
-        {/* Streets */}
-        <rect x="0" y="0" width="320" height="160" fill="#E8F0F8" />
-        <line x1="0" y1="80" x2="320" y2="80" stroke="#CBD5E1" strokeWidth="12" />
-        <line x1="0" y1="40" x2="320" y2="40" stroke="#D1D5DB" strokeWidth="6" />
-        <line x1="0" y1="120" x2="320" y2="120" stroke="#D1D5DB" strokeWidth="6" />
-        <line x1="80" y1="0" x2="80" y2="160" stroke="#D1D5DB" strokeWidth="6" />
-        <line x1="200" y1="0" x2="200" y2="160" stroke="#D1D5DB" strokeWidth="6" />
-        <line x1="280" y1="0" x2="280" y2="160" stroke="#D1D5DB" strokeWidth="4" />
-        {/* Sudirman label */}
-        <text x="10" y="74" fontSize="8" fill="#6B7280" fontFamily="sans-serif">Jl. Sudirman</text>
-        {/* Route */}
-        <polyline
-          points="50,80 80,80 200,80 200,40 280,40"
-          stroke="#15803D" strokeWidth="3" strokeDasharray="6 3" fill="none" strokeLinecap="round"
-        />
-        {/* Route pill */}
-        <rect x="90" y="58" width="120" height="16" rx="8" fill="#15803D" opacity="0.9" />
-        <text x="150" y="69" textAnchor="middle" fill="white" fontSize="7.5" fontWeight="600" fontFamily="sans-serif">● Rute Langsung • Sudirman</text>
-        {/* Start pin – Dapur Sahid */}
-        <circle cx="50" cy="80" r="10" fill="#15803D" />
-        <text x="50" y="84" textAnchor="middle" fill="white" fontSize="8" fontWeight="bold" fontFamily="sans-serif">A</text>
-        {/* End pin – Dock B2 */}
-        <circle cx="280" cy="40" r="10" fill="#0F172A" />
-        <text x="280" y="44" textAnchor="middle" fill="white" fontSize="7" fontWeight="bold" fontFamily="sans-serif">B2</text>
-        {/* Dock B2 label */}
-        <rect x="225" y="10" width="70" height="16" rx="4" fill="white" opacity="0.9" />
-        <text x="260" y="21" textAnchor="middle" fill="#0F172A" fontSize="7.5" fontWeight="600" fontFamily="sans-serif">Dock B2</text>
-      </svg>
-    </div>
-  );
-}
-
-// ─────────────────────────── Detail Modal ───────────────────────────
-
-function DetailModal({ item, onClose }: { item: SurplusItem; onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
-        <div className="flex items-start justify-between mb-4">
-          <div>
-            <p className="text-xs text-[#64748B] font-mono">{item.batchId}</p>
-            <h3 className="text-base font-bold text-[#0F172A] mt-0.5">{item.name}</h3>
-          </div>
-          <button onClick={onClose} className="text-[#64748B] hover:text-[#0F172A] text-lg font-bold px-1">✕</button>
-        </div>
-        <img src={item.photo} alt={item.name} className="w-full h-40 object-cover rounded-xl mb-4" />
-        <div className="space-y-2 text-xs text-[#64748B]">
-          <div className="flex justify-between"><span className="font-semibold text-[#0F172A]">Kategori</span><span>{item.category}</span></div>
-          <div className="flex justify-between"><span className="font-semibold text-[#0F172A]">Jumlah</span><span>{item.quantity} {item.unit}</span></div>
-          <div className="flex justify-between"><span className="font-semibold text-[#0F172A]">Batas Waktu</span><span>{item.deadline}</span></div>
-          <div className="flex justify-between"><span className="font-semibold text-[#0F172A]">Suhu</span><span>{item.temperature}</span></div>
-          <div className="flex justify-between"><span className="font-semibold text-[#0F172A]">Asal</span><span>{item.source}</span></div>
-          {item.recipient && <div className="flex justify-between"><span className="font-semibold text-[#0F172A]">Penerima</span><span>{item.recipient}</span></div>}
-        </div>
-        <button onClick={onClose} className="mt-5 w-full bg-[#15803D] text-white rounded-xl py-2.5 text-sm font-semibold hover:bg-[#166534] transition-colors">
-          Tutup
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// ─────────────────────────── Main Page ──────────────────────────────
-
 export default function ProviderRingkasan() {
   const navigate = useNavigate();
-  const { surplusList } = useProvider();
+  const { surplusList, accountData, loading, error, refreshSurplus } = useProvider();
   const [modalItem, setModalItem] = useState<SurplusItem | null>(null);
 
-  // Stats from live data
-  const aktifCount = surplusList.filter(s => s.status === 'siap-jemput' || s.status === 'menunggu-kurir' || s.status === 'dalam-penjemputan' || s.status === 'menunggu-verifikasi').length;
-  const tersalurkanPorsi = surplusList
-    .filter(s => s.status === 'tersalurkan')
-    .reduce((acc, s) => acc + s.quantity, 0);
+  const aktifCount = surplusList.filter((item) => item.status === 'siap-jemput').length;
+  const diklaimCount = surplusList.filter(
+    (item) => item.status === 'menunggu-kurir' || item.status === 'dalam-penjemputan'
+  ).length;
+  const tersalurkanTotal = surplusList
+    .filter((item) => item.status === 'tersalurkan')
+    .reduce((acc, item) => acc + item.quantity, 0);
 
-  // Active surplus needing action (first 2)
   const activeSurplus = surplusList
-    .filter(s => s.status === 'siap-jemput' || s.status === 'menunggu-kurir')
+    .filter(
+      (item) =>
+        item.status === 'siap-jemput' ||
+        item.status === 'menunggu-kurir' ||
+        item.status === 'menunggu-verifikasi'
+    )
     .slice(0, 2);
 
-  // Recent activity
-  const recentActivity = [
-    { id: 'r1', icon: '✓', name: '35 Porsi Roti Tawar Gandum & Cake', sub: 'Panti Asuhan Kasih Mandiri • 14:20 WIB', status: 'Tersalurkan', statusCls: 'bg-[#DCFCE7] text-[#15803D]', iconEl: <CheckCircle2 className="w-4 h-4 text-[#15803D]" /> },
-    { id: 'r2', icon: '🏍', name: '20 Porsi Paket Nasi Kotak Ayam Panggang', sub: 'Posko Dapur Umum Kwitang • 15:05 WIB', status: 'Di Perjalanan', statusCls: 'bg-[#EEF0FF] text-[#4338CA]', iconEl: <Bike className="w-4 h-4 text-[#4338CA]" /> },
-    { id: 'r3', icon: '✓', name: '15 Porsi Salad Buah Segar & Dressing', sub: 'Komunitas Lansia Sejahtera Salemba • 12:45 WIB', status: 'Tersalurkan', statusCls: 'bg-[#DCFCE7] text-[#15803D]', iconEl: <CheckCircle2 className="w-4 h-4 text-[#15803D]" /> },
-    { id: 'r4', icon: '✓', name: '58 Porsi Hidangan Prasmanan Breakfast', sub: 'Rumah Singgah Sahabat Anak Senen • 10:30 WIB', status: 'Tersalurkan', statusCls: 'bg-[#DCFCE7] text-[#15803D]', iconEl: <CheckCircle2 className="w-4 h-4 text-[#15803D]" /> },
-  ];
+  const recentActivity = surplusList.slice(0, 4);
+
+  const handleExportReport = () => {
+    const csvRows = [
+      'ID,Batch,Nama,Kategori,Berat,Satuan,Status,Batas Ambil,Asal',
+      ...surplusList.map(
+        (s) =>
+          `"${s.id}","${s.batchId}","${s.name}","${s.category}","${s.quantity}","${s.unit}","${s.status}","${s.deadline}","${s.source}"`
+      ),
+    ];
+    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `ringkasan_surplus_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   return (
-    <div className="min-h-screen bg-[#F8F8FD] p-6">
-      {/* Detail Modal */}
-      {modalItem && <DetailModal item={modalItem} onClose={() => setModalItem(null)} />}
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
+      <ModalShell open={modalItem !== null} onClose={() => setModalItem(null)} titleId="detail-batch-title">
+        {modalItem && (
+          <div>
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <p className="font-mono text-xs text-[#64748b]">{modalItem.batchId}</p>
+                <h3 id="detail-batch-title" className="font-heading mt-0.5 text-base font-bold text-[#0f172a]">
+                  {modalItem.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalItem(null)}
+                className="inline-flex size-10 items-center justify-center rounded-lg text-[#475569] hover:bg-[#f5f4ed]"
+                aria-label="Tutup rincian"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+            <DonationPhoto
+              src={modalItem.photo}
+              title={modalItem.name}
+              className="mb-4 aspect-[16/9] w-full rounded-xl object-cover"
+            />
+            <dl className="space-y-2 text-xs">
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#475569]">Kategori</dt>
+                <dd className="font-semibold text-[#0f172a]">{modalItem.category}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#475569]">Berat bersih</dt>
+                <dd className="font-semibold text-[#0f172a]">
+                  {modalItem.quantity} {modalItem.unit}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#475569]">Batas pengambilan</dt>
+                <dd className="font-semibold text-[#0f172a]">{modalItem.deadline}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#475569]">Asal surplus</dt>
+                <dd className="font-semibold text-[#0f172a]">{modalItem.source}</dd>
+              </div>
+            </dl>
+            <button
+              type="button"
+              onClick={() => setModalItem(null)}
+              className="rescue-action rescue-action-primary motion-action mt-5 w-full"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
+      </ModalShell>
 
-      {/* Badge breadcrumb */}
-      <div className="flex items-center gap-2 mb-4">
-        <span className="text-xs font-medium text-[#64748B] flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-[#15803D] inline-block" />
-          Dapur Grand Bakery
-        </span>
-        <span className="text-[#D1D5DB]">•</span>
-        <span className="text-xs text-[#64748B]">Outlet Sahid</span>
-      </div>
-
-      {/* Page heading */}
-      <div className="flex items-start justify-between gap-4 mb-5 flex-wrap">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#e6e4dd] pb-5">
         <div>
-          <h1 className="text-2xl font-bold text-[#0F172A] font-['Plus_Jakarta_Sans',sans-serif]">Ringkasan Operasional</h1>
-          <p className="text-sm text-[#64748B] mt-1 max-w-xl">
-            Ringkasan distribusi donasi pangan aktif, status penyaluran terkini, dan kepatuhan standar hari ini.
+          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-[#0f172a]">
+            Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-[#475569]">
+            Pantau ketersediaan batch donasi dan penyaluran milik {accountData.name}.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button className="flex items-center gap-1.5 border border-[#E5E7EB] bg-white text-[#64748B] rounded-xl px-4 py-2 text-sm font-medium hover:bg-gray-50 transition-colors">
-            <Download className="w-4 h-4" /> Ekspor Laporan
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleExportReport}
+            disabled={surplusList.length === 0}
+            className="rescue-action rescue-action-secondary motion-action disabled:opacity-50"
+          >
+            <Download className="size-4" aria-hidden="true" />
+            <span>Ekspor Laporan</span>
           </button>
           <button
+            type="button"
             onClick={() => navigate('/provider/surplus/baru')}
-            className="flex items-center gap-1.5 bg-[#15803D] text-white rounded-xl px-4 py-2 text-sm font-semibold hover:bg-[#166534] transition-colors"
+            className="rescue-action rescue-action-primary motion-action"
           >
-            <Plus className="w-4 h-4" /> Tambah Surplus Baru
+            <Plus className="size-4" aria-hidden="true" />
+            <span>Tambah donasi</span>
           </button>
         </div>
       </div>
 
-      <div className="border-t border-[#E5E7EB] mb-6" />
-
-      {/* 3 Stat Cards */}
-      <div className="grid grid-cols-3 gap-4 mb-6">
-        <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-5">
-          <div className="flex items-start justify-between mb-3">
-            <p className="text-xs text-[#64748B] font-medium">Paket Aktif Hari Ini</p>
-            <div className="w-9 h-9 rounded-xl bg-[#DCFCE7] flex items-center justify-center shrink-0">
-              <Archive className="w-4.5 h-4.5 text-[#15803D]" />
-            </div>
-          </div>
-          <p className="text-2xl font-bold text-[#0F172A]">{aktifCount} <span className="text-base font-semibold">Batch</span></p>
-          <p className="text-xs text-[#64748B] mt-1">Siap jemput & dalam proses</p>
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+          <span>{error}</span>
+          <button type="button" onClick={refreshSurplus} className="font-semibold underline">
+            Muat ulang
+          </button>
         </div>
+      )}
 
-        <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-5">
-          <div className="flex items-start justify-between mb-3">
-            <p className="text-xs text-[#64748B] font-medium">Tersalurkan Pekan Ini</p>
-            <div className="w-9 h-9 rounded-xl bg-[#DCFCE7] flex items-center justify-center shrink-0">
-              <Heart className="w-4.5 h-4.5 text-[#15803D]" />
-            </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="portal-surface p-5">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-semibold text-[#475569]">Tersedia untuk Diklaim</span>
+            <span className="grid size-8 place-items-center rounded-lg bg-[#ecfdf3] text-[#15803d]">
+              <Archive className="size-4" aria-hidden="true" />
+            </span>
           </div>
-          <p className="text-2xl font-bold text-[#0F172A]">128 <span className="text-base font-semibold">Porsi</span></p>
-          <p className="text-xs text-[#15803D] mt-1 flex items-center gap-1 font-medium">
-            <CheckCircle2 className="w-3.5 h-3.5" /> 100% tepat waktu terserap
+          <p className="font-heading text-2xl font-extrabold text-[#0f172a] tabular-nums">
+            {aktifCount} Batch
           </p>
+          <p className="mt-1 text-xs text-[#64748b]">Menunggu klaim pengelola</p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-5">
-          <div className="flex items-start justify-between mb-3">
-            <p className="text-xs text-[#64748B] font-medium">Kepatuhan Standar</p>
-            <div className="w-9 h-9 rounded-xl bg-[#DCFCE7] flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-4.5 h-4.5 text-[#15803D]" />
-            </div>
+        <div className="portal-surface p-5">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-semibold text-[#475569]">Sedang Diklaim</span>
+            <span className="grid size-8 place-items-center rounded-lg bg-amber-50 text-amber-700">
+              <PackageCheck className="size-4" aria-hidden="true" />
+            </span>
           </div>
-          <p className="text-2xl font-bold text-[#15803D]">Grade A <span className="text-base font-normal text-[#64748B]">(100/100)</span></p>
-          <p className="text-xs text-[#64748B] mt-1">Suhu & kemasan terverifikasi</p>
+          <p className="font-heading text-2xl font-extrabold text-[#0f172a] tabular-nums">
+            {diklaimCount} Batch
+          </p>
+          <p className="mt-1 text-xs text-[#64748b]">Menunggu konfirmasi pengambilan</p>
+        </div>
+
+        <div className="portal-surface p-5">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-semibold text-[#475569]">Total Tersalurkan</span>
+            <span className="grid size-8 place-items-center rounded-lg bg-[#ecfdf3] text-[#15803d]">
+              <Heart className="size-4" aria-hidden="true" />
+            </span>
+          </div>
+          <p className="font-heading text-2xl font-extrabold text-[#0f172a] tabular-nums">
+            {tersalurkanTotal} Kg
+          </p>
+          <p className="mt-1 text-xs text-[#64748b]">Tercatat selesai diambil</p>
         </div>
       </div>
 
-      {/* 2-column layout */}
-      <div className="flex gap-6 items-start">
-        {/* LEFT COLUMN */}
-        <div className="flex-[2] min-w-0 flex flex-col gap-6">
-
-          {/* Surplus Aktif Membutuhkan Tindakan */}
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-[#0F172A]">Surplus Aktif Membutuhkan Tindakan</h2>
-                <span className="text-xs bg-[#EEF0FF] text-[#4338CA] font-semibold px-2.5 py-0.5 rounded-full">3 Batch</span>
-              </div>
-              <Link to="/provider/surplus" className="flex items-center gap-1 text-sm text-[#15803D] font-medium hover:underline">
-                Lihat Semua <ChevronRight className="w-4 h-4" />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-8">
+          <section aria-labelledby="surplus-aktif-heading">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2 id="surplus-aktif-heading" className="font-heading text-base font-bold text-[#0f172a]">
+                Batch Aktif Terbaru
+              </h2>
+              <Link to="/provider/surplus" className="landing-text-link">
+                <span>Lihat semua</span>
+                <ChevronRight className="size-4" aria-hidden="true" />
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              {/* Card A: Pastry */}
-              <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm overflow-hidden">
-                <div className="relative">
-                  <img
-                    src="https://images.unsplash.com/photo-1509440159596-0249088772ff?w=400&q=80"
-                    alt="Croissant & Pastry"
-                    className="w-full h-40 object-cover"
-                  />
-                  <div className="absolute top-2 left-2">
-                    <span className="inline-flex items-center gap-1 bg-white px-2.5 py-1 rounded-full text-xs font-semibold text-[#15803D] shadow-sm">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#15803D] inline-block" />
-                      Siap Dijemput
-                    </span>
-                  </div>
-                  <div className="absolute top-2 right-2">
-                    <span className="inline-flex items-center gap-1 bg-[#0F172A]/80 text-white px-2 py-0.5 rounded-full text-xs">
-                      <Clock className="w-3 h-3" /> s/d 16:30 WIB
-                    </span>
-                  </div>
-                </div>
-                <div className="p-4">
-                  <div className="flex items-center justify-between mb-1">
-                    <h3 className="font-semibold text-sm text-[#0F172A]">Croissant & Pastry Sarapan</h3>
-                    <span className="text-xs bg-[#DCFCE7] text-[#15803D] font-semibold px-2 py-0.5 rounded-full shrink-0">18 Porsi</span>
-                  </div>
-                  <p className="text-xs text-[#64748B] mb-3">Sisa sarapan hotel • Kemasan individual…</p>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-[#64748B] flex items-center gap-1">
-                      <Truck className="w-3.5 h-3.5" /> Kurir di perjalanan (3 km)
-                    </span>
-                    <button
-                      onClick={() => setModalItem(surplusList[0] || null)}
-                      className="text-xs bg-[#EEF0FF] text-[#4338CA] font-semibold px-3 py-1.5 rounded-lg hover:bg-[#E0E7FF] transition-colors shrink-0"
-                    >
-                      Detail Batch
-                    </button>
-                  </div>
-                </div>
+            {loading ? (
+              <p role="status" className="portal-surface p-8 text-center text-sm text-[#475569]">
+                Memuat data donasi makanan...
+              </p>
+            ) : activeSurplus.length === 0 ? (
+              <div className="portal-surface border-dashed p-8 text-center">
+                <p className="text-sm font-semibold text-[#0f172a]">Belum ada batch aktif</p>
+                <p className="mt-1 mb-4 text-xs text-[#475569]">
+                  Tambahkan donasi makanan baru agar tampil di katalog pengelola.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/provider/surplus/baru')}
+                  className="rescue-action rescue-action-primary motion-action"
+                >
+                  Tambah donasi
+                </button>
               </div>
-
-              {/* Card B: Bento */}
-              <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm overflow-hidden">
-                <div className="relative">
-                  <img
-                    src="https://images.unsplash.com/photo-1543339308-43e59d6b73a6?w=400&q=80"
-                    alt="Bento Banquet"
-                    className="w-full h-40 object-cover"
-                  />
-                  <div className="absolute top-2 left-2">
-                    <span className="inline-flex items-center gap-1 bg-[#FFF1E0] px-2.5 py-1 rounded-full text-xs font-semibold text-[#B45309]">
-                      ⏳ Menunggu Kurir
-                    </span>
-                  </div>
-                  <div className="absolute top-2 right-2">
-                    <span className="inline-flex items-center gap-1 bg-[#0F172A]/80 text-white px-2 py-0.5 rounded-full text-xs">
-                      <Clock className="w-3 h-3" /> s/d 17:15 WIB
-                    </span>
-                  </div>
-                </div>
-                <div className="p-4">
-                  <div className="flex items-center justify-between mb-1">
-                    <h3 className="font-semibold text-sm text-[#0F172A]">Paket Bento Banquet Siang</h3>
-                    <span className="text-xs bg-[#DCFCE7] text-[#15803D] font-semibold px-2 py-0.5 rounded-full shrink-0">24 Porsi</span>
-                  </div>
-                  <p className="text-xs text-[#64748B] mb-3">Katering acara seminar • Suhu terjaga 62°C</p>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-[#64748B] flex items-center gap-1">
-                      <Bike className="w-3.5 h-3.5" /> Menunggu penugasan relawan
-                    </span>
-                    <button
-                      onClick={() => setModalItem(surplusList[1] || null)}
-                      className="text-xs bg-[#EEF0FF] text-[#4338CA] font-semibold px-3 py-1.5 rounded-lg hover:bg-[#E0E7FF] transition-colors shrink-0"
-                    >
-                      Detail Batch
-                    </button>
-                  </div>
-                </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {activeSurplus.map((item) => (
+                  <article
+                    key={item.id}
+                    className="motion-card overflow-hidden rounded-xl border border-[#e6e4dd] bg-white"
+                  >
+                    <div className="relative bg-[#f5f4ed]">
+                      <DonationPhoto
+                        src={item.photo}
+                        title={item.name}
+                        className="aspect-[16/9] w-full object-cover"
+                      />
+                      <div className="absolute top-2.5 left-2.5">
+                        <StatusBadge status={item.status} />
+                      </div>
+                    </div>
+                    <div className="p-4">
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <h3 className="truncate font-heading text-sm font-bold text-[#0f172a]">
+                          {item.name}
+                        </h3>
+                        <span className="shrink-0 rounded-md bg-[#ecfdf3] px-2 py-0.5 text-xs font-bold text-[#166534]">
+                          {item.quantity} {item.unit}
+                        </span>
+                      </div>
+                      <p className="mb-3 truncate text-xs text-[#475569]">
+                        {item.source} · {item.description}
+                      </p>
+                      <div className="flex items-center justify-between gap-2 border-t border-[#e6e4dd] pt-3">
+                        <span className="flex items-center gap-1 text-xs text-[#475569]">
+                          <Clock className="size-3.5" aria-hidden="true" />
+                          <span>{item.deadline}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setModalItem(item)}
+                          className="inline-flex min-h-10 items-center rounded-lg border border-[#e6e4dd] bg-[#fcfbf8] px-3 text-xs font-semibold text-[#0f172a] transition-colors hover:bg-[#f5f4ed]"
+                        >
+                          Detail Batch
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
               </div>
-            </div>
-          </div>
+            )}
+          </section>
 
-          {/* Aktivitas Penyaluran Terbaru */}
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-5">
-            <div className="flex items-start justify-between mb-1">
+          <section aria-labelledby="riwayat-terbaru-heading" className="portal-surface p-5">
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-[#e6e4dd] pb-3">
               <div>
-                <h2 className="text-base font-bold text-[#0F172A]">Aktivitas Penyaluran Terbaru</h2>
-                <p className="text-xs text-[#64748B] mt-0.5">Histori proses serah terima dan status konfirmasi penerima.</p>
+                <h2 id="riwayat-terbaru-heading" className="font-heading text-base font-bold text-[#0f172a]">
+                  Daftar Batch Terakhir
+                </h2>
+                <p className="text-xs text-[#475569]">
+                  Ringkasan batch terbaru milik {accountData.name}.
+                </p>
               </div>
-              <span className="text-xs text-[#64748B] font-medium shrink-0">Update Otomatis</span>
             </div>
 
-            <div className="mt-4 flex flex-col gap-3">
-              {recentActivity.map(item => (
-                <div key={item.id} className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-[#DCFCE7] flex items-center justify-center shrink-0">
-                    {item.iconEl}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-[#0F172A] truncate">{item.name}</p>
-                    <p className="text-xs text-[#64748B]">{item.sub}</p>
-                  </div>
-                  <span className={`text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 ${item.statusCls}`}>
-                    {item.id === 'r2' ? (
-                      <span className="flex items-center gap-1"><Bike className="w-3 h-3" /> {item.status}</span>
-                    ) : (
-                      <span className="flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> {item.status}</span>
-                    )}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Footer */}
-          <div className="border-t border-[#E5E7EB] pt-4 flex items-center justify-between gap-4 text-xs text-[#64748B] flex-wrap">
-            <span className="flex items-center gap-2">
-              <Leaf className="w-4 h-4 text-[#15803D]" />
-              Setiap paket donasi yang Anda salurkan menyelamatkan rata-rata 3,5 kg makanan dari TPA lokal.
-            </span>
-            <span className="flex items-center gap-3 shrink-0">
-              <a href="#" className="hover:text-[#15803D]">Pusat Bantuan Mitra</a>
-              <span>•</span>
-              <a href="#" className="hover:text-[#15803D]">Syarat Layanan Higienitas</a>
-              <span>•</span>
-              <span>Versi Portal v2.4.1</span>
-            </span>
-          </div>
+            {recentActivity.length === 0 ? (
+              <p className="py-6 text-center text-xs text-[#475569]">
+                Belum ada data batch donasi.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#e6e4dd]">
+                {recentActivity.map((item) => (
+                  <li key={item.id} className="flex items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#0f172a]">
+                        {item.name} ({item.quantity} {item.unit})
+                      </p>
+                      <p className="truncate text-xs text-[#475569]">
+                        {item.source} · Batas {item.deadline}
+                      </p>
+                    </div>
+                    <StatusBadge status={item.status} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
 
-        {/* RIGHT COLUMN */}
-        <div className="w-72 shrink-0 flex flex-col gap-5">
-
-          {/* Status Penjemputan Langsung */}
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#15803D] inline-block" />
-                Status Penjemputan Langsung
-              </h3>
-              <span className="text-xs font-semibold text-[#64748B]">ETA ~8 Mnt</span>
-            </div>
-
-            <StatusPenjemputanMap />
-
-            {/* Kurir info */}
-            <div className="bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-2">
-                <Bike className="w-4 h-4 text-[#64748B] shrink-0" />
-                <div>
-                  <p className="text-xs font-semibold text-[#0F172A]">Kurir Joko W. (FoodRescue)</p>
-                  <p className="text-[11px] text-[#64748B]">Honda Beat • B 3821 SJK</p>
-                </div>
-              </div>
-              <span className="text-xs font-semibold bg-[#DCFCE7] text-[#15803D] px-2 py-0.5 rounded-full shrink-0">Siaga B2</span>
-            </div>
-
-            <div className="flex items-center justify-between text-xs text-[#64748B]">
-              <span className="font-medium">Titik Tunggu Penjemputan:</span>
-              <span className="font-semibold text-[#0F172A]">Loading Dock B2 (Satpam Siaga)</span>
-            </div>
-          </div>
-
-          {/* Pedoman Higienitas Serah Terima */}
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] shadow-sm p-4">
-            <div className="flex items-start justify-between mb-1">
-              <h3 className="text-sm font-bold text-[#0F172A]">Pedoman Higienitas Serah Terima</h3>
-              <span className="text-[11px] text-[#64748B] font-medium shrink-0">SOP Berlaku</span>
-            </div>
-            <div className="mt-3 flex flex-col gap-2.5">
-              {[
-                'Label tanggal, jenis makanan, dan jam konsumsi tercantum jelas.',
-                'Segel higienis primer rapat & wadah food-grade tidak rusak.',
-                'Suhu aman chiller (< 4°C) atau hot-holding (> 60°C) terjaga.',
-                'Sesuai standar verifikasi keselamatan pangan ISO 22000.',
-              ].map((text) => (
-                <div key={text} className="flex items-start gap-2.5">
-                  <div className="w-5 h-5 rounded-full bg-[#DCFCE7] flex items-center justify-center shrink-0 mt-0.5">
-                    <CheckCircle2 className="w-3 h-3 text-[#15803D]" />
-                  </div>
-                  <p className="text-xs text-[#64748B] leading-relaxed">{text}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Tingkat Penyerapan */}
-          <div className="bg-[#F0FDF4] rounded-2xl border border-[#DCFCE7] shadow-sm p-4">
-            <div className="flex items-center justify-between mb-1">
-              <h3 className="text-sm font-semibold text-[#0F172A]">Tingkat Penyerapan Hari Ini</h3>
-              <span className="text-lg font-bold text-[#15803D]">94.2%</span>
-            </div>
-            <div className="w-full h-2.5 bg-[#DCFCE7] rounded-full overflow-hidden mt-2 mb-3">
-              <div className="h-full bg-[#15803D] rounded-full" style={{ width: '94.2%' }} />
-            </div>
-            <p className="text-xs text-[#64748B] leading-relaxed">
-              Semua makanan layak konsumsi telah dialokasikan ke panti asuhan dan posko terverifikasi dalam radius 6 km.
+        <aside className="space-y-4 lg:col-span-4">
+          <div className="portal-surface p-5">
+            <h3 className="font-heading text-sm font-bold text-[#0f172a]">
+              Daftar Periksa Penyerahan
+            </h3>
+            <p className="mt-1 mb-4 text-xs text-[#475569]">
+              Pastikan ketentuan berikut terpenuhi sebelum jadwal pengambilan.
             </p>
+            <ul className="space-y-3">
+              {[
+                'Keterangan jenis makanan dan asal surplus terisi benar.',
+                'Kemasan primer tertutup bersih dan tidak bocor.',
+                'Batas waktu pengambilan realistis bagi armada pengelola.',
+              ].map((text) => (
+                <li key={text} className="flex items-start gap-2.5 text-xs leading-relaxed text-[#475569]">
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#15803d]" aria-hidden="true" />
+                  <span>{text}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

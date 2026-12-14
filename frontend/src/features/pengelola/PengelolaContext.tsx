@@ -1,4 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { extractApiError, resolveStorageUrl } from '../../api/axios';
+import { foodBatchService, type FoodBatch } from '../../api/foodBatchService';
+import { claimService, type FoodClaim } from '../../api/claimService';
+import { fetchCurrentUser, getSession } from '../../services/auth';
 
 export interface SurplusItem {
   id: string;
@@ -6,21 +10,21 @@ export interface SurplusItem {
   batchId: string;
   partnerType: 'Hotel Mitra' | 'Restoran' | 'Supermarket' | 'Katering' | 'Toko Roti';
   title: string;
-  portion: number;
-  totalPortion: number;
   distance: number;
   distanceText: string;
   provider: string;
   providerFullName: string;
   area: string;
   address: string;
+  latitude: number | null;
+  longitude: number | null;
   deadline: string;
   temperatureInfo: string;
-  category: 'Siap Saji' | 'Roti & Pastry' | 'Sayur & Buah';
+  category: 'Makanan Matang' | 'Bahan Mentah';
   image: string;
   status: 'Terverifikasi';
-  rating: string;
-  reviewCount: number;
+
+
   estPrice: string;
   totalWeight: string;
   hygieneGrade: string;
@@ -29,7 +33,6 @@ export interface SurplusItem {
   allergens: string[];
   certifications: string[];
   pic: string;
-  pickupLocation: string;
 }
 
 export type ClaimStatus = 'siap-ambil' | 'pending' | 'selesai' | 'dibatalkan';
@@ -58,14 +61,14 @@ export interface ClaimItem {
   closedTime?: string;
   note?: string;
   image: string;
+  proofUrl?: string;
   canCancel?: boolean;
-  hasQr?: boolean;
   date: string;
+  isToday: boolean;
 }
 
 export interface SelectedCartItem {
   surplus: SurplusItem;
-  portion: number;
 }
 
 export interface PengelolaAccount {
@@ -74,6 +77,8 @@ export interface PengelolaAccount {
   officialEmail: string;
   phone: string;
   address: string;
+  latitude: number | null;
+  longitude: number | null;
   dailyCapacity: string;
   description: string;
   institutionId: string;
@@ -82,16 +87,20 @@ export interface PengelolaAccount {
 
 export interface PengelolaContextType {
   surplusList: SurplusItem[];
+  loadingSurplus: boolean;
   selectedCartItem: SelectedCartItem | null;
   setSelectedCartItem: (item: SelectedCartItem | null) => void;
   claimsList: ClaimItem[];
+  loadingClaims: boolean;
   accountData: PengelolaAccount;
   updateAccount: (data: Partial<PengelolaAccount>) => void;
-  createClaim: (surplus: SurplusItem, portion: number) => { success: boolean; message?: string };
-  cancelClaim: (id: string) => void;
-  remainingQuota: number;
-  totalQuota: number;
-  dailyDistributed: number;
+  refreshData: () => Promise<void>;
+  createClaim: (
+    surplus: SurplusItem,
+    notes?: string
+  ) => Promise<{ success: boolean; message?: string }>;
+  completeClaim: (id: string, file: File) => Promise<{ success: boolean; message?: string }>;
+  cancelClaim: (id: string) => Promise<{ success: boolean; message?: string }>;
   toastMessage: string | null;
   showToast: (msg: string) => void;
   isChatModalOpen: boolean;
@@ -100,317 +109,136 @@ export interface PengelolaContextType {
   setIsHotlineModalOpen: (open: boolean) => void;
 }
 
-const INITIAL_SURPLUS: SurplusItem[] = [
-  {
-    id: 'pastry-croissant',
-    code: 'FRS-89241',
-    batchId: '#FB-1042',
-    partnerType: 'Hotel Mitra',
-    title: 'Pastry & Croissant Sarapan',
-    portion: 25,
-    totalPortion: 25,
-    distance: 1.2,
-    distanceText: '1.2 km',
-    provider: 'Dapur Grand Sahid',
-    providerFullName: 'Dapur Grand Sahid Jaya',
-    area: 'Tanah Abang',
-    address: 'Jl. Jend. Sudirman No. 86, Jakarta Pusat',
-    deadline: '17:00 WIB',
-    temperatureInfo: 'Suhu Kamar Bersih',
-    category: 'Roti & Pastry',
-    image: 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=800&q=80',
-    status: 'Terverifikasi',
-    rating: '4.9',
-    reviewCount: 128,
-    estPrice: 'Rp35.000/porsi',
-    totalWeight: '±5.5 kg',
-    hygieneGrade: 'Grade A',
-    storage: 'Suhu Ruang',
-    cookTime: 'Hari ini, 06:30 WIB',
-    allergens: ['Gandum & Gluten', 'Susu & Mentega', 'Telur'],
-    certifications: ['Halal MUI', 'Bebas Pengawet Kimia'],
-    pic: 'Sdr. Danang',
-    pickupLocation: 'Basement 1, Lobby Logistik Pintu Timur',
-  },
-  {
-    id: 'bento-ayam',
-    code: 'FRS-89242',
-    batchId: '#FB-1045',
-    partnerType: 'Restoran',
-    title: 'Bento Ayam Panggang Teriyaki',
-    portion: 30,
-    totalPortion: 30,
-    distance: 2.4,
-    distanceText: '2.4 km',
-    provider: 'Restoran Rasa Nusantara',
-    providerFullName: 'Restoran Rasa Nusantara Senen',
-    area: 'Senen',
-    address: 'Jl. Senen Raya No. 12, Senen, Jakarta Pusat',
-    deadline: '20:00 WIB',
-    temperatureInfo: 'Wadah Segel Rapat',
-    category: 'Siap Saji',
-    image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600&q=80',
-    status: 'Terverifikasi',
-    rating: '4.8',
-    reviewCount: 94,
-    estPrice: 'Rp28.000/porsi',
-    totalWeight: '±9.0 kg',
-    hygieneGrade: 'Grade A',
-    storage: 'Suhu Ruang',
-    cookTime: 'Hari ini, 11:30 WIB',
-    allergens: ['Kedelai', 'Wijen'],
-    certifications: ['Halal MUI'],
-    pic: 'Ibu Linda',
-    pickupLocation: 'Pintu Samping Parkir Restoran',
-  },
-  {
-    id: 'sayur-buah',
-    code: 'FRS-89243',
-    batchId: '#FB-1046',
-    partnerType: 'Supermarket',
-    title: 'Paket Sayur Segar & Buah Potong',
-    portion: 18,
-    totalPortion: 18,
-    distance: 3.1,
-    distanceText: '3.1 km',
-    provider: 'FreshMart Sudirman',
-    providerFullName: 'FreshMart Sudirman Setiabudi',
-    area: 'Setiabudi',
-    address: 'Jl. Jend. Sudirman Kav. 24, Jakarta Selatan',
-    deadline: '18:30 WIB',
-    temperatureInfo: 'Suhu Dingin <4°C',
-    category: 'Sayur & Buah',
-    image: 'https://images.unsplash.com/photo-1610832958506-aa56368176cf?w=600&q=80',
-    status: 'Terverifikasi',
-    rating: '4.7',
-    reviewCount: 62,
-    estPrice: 'Rp22.000/porsi',
-    totalWeight: '±6.2 kg',
-    hygieneGrade: 'Grade A',
-    storage: 'Chiller Pendingin',
-    cookTime: 'Hari ini, 07:00 WIB',
-    allergens: ['Bebas Alergen Utama'],
-    certifications: ['Organik Terverifikasi'],
-    pic: 'Bpk. Hendra',
-    pickupLocation: 'Loading Dock Barat Supermarket',
-  },
-  {
-    id: 'nasi-kotak',
-    code: 'FRS-89244',
-    batchId: '#FB-1047',
-    partnerType: 'Katering',
-    title: 'Nasi Kotak Ayam Bakar Madu',
-    portion: 40,
-    totalPortion: 40,
-    distance: 1.8,
-    distanceText: '1.8 km',
-    provider: 'Catering Berkah Jaya',
-    providerFullName: 'Catering Berkah Jaya Matraman',
-    area: 'Matraman',
-    address: 'Jl. Matraman Raya No. 90, Jakarta Timur',
-    deadline: '19:00 WIB',
-    temperatureInfo: 'Porsi Hangat',
-    category: 'Siap Saji',
-    image: 'https://images.unsplash.com/photo-1555244162-803834f70033?w=600&q=80',
-    status: 'Terverifikasi',
-    rating: '4.9',
-    reviewCount: 110,
-    estPrice: 'Rp30.000/porsi',
-    totalWeight: '±14.0 kg',
-    hygieneGrade: 'Grade A',
-    storage: 'Insulated Thermal Box',
-    cookTime: 'Hari ini, 12:00 WIB',
-    allergens: ['Unggas', 'Madu'],
-    certifications: ['Halal MUI'],
-    pic: 'Ibu Ratna',
-    pickupLocation: 'Dapur Transit Lantai Dasar',
-  },
-  {
-    id: 'roti-gandum',
-    code: 'FRS-89245',
-    batchId: '#FB-1048',
-    partnerType: 'Toko Roti',
-    title: 'Roti Gandum & Baguette Artisan',
-    portion: 35,
-    totalPortion: 35,
-    distance: 2.7,
-    distanceText: '2.7 km',
-    provider: 'Bakery Delice Senopati',
-    providerFullName: 'Bakery Delice Artisan Senopati',
-    area: 'Kebayoran',
-    address: 'Jl. Senopati No. 41, Kebayoran Baru, Jakarta Selatan',
-    deadline: '21:00 WIB',
-    temperatureInfo: 'Segel Higienis',
-    category: 'Roti & Pastry',
-    image: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=600&q=80',
-    status: 'Terverifikasi',
-    rating: '4.8',
-    reviewCount: 85,
-    estPrice: 'Rp25.000/porsi',
-    totalWeight: '±8.5 kg',
-    hygieneGrade: 'Grade A',
-    storage: 'Suhu Ruang',
-    cookTime: 'Hari ini, 08:00 WIB',
-    allergens: ['Gandum & Gluten'],
-    certifications: ['Bebas Pengawet'],
-    pic: 'Chef Antoine',
-    pickupLocation: 'Kasir Samping Toko Roti',
-  },
-  {
-    id: 'dimsum-bao',
-    code: 'FRS-89246',
-    batchId: '#FB-1049',
-    partnerType: 'Restoran',
-    title: 'Dimsum & Bao Hangat',
-    portion: 20,
-    totalPortion: 20,
-    distance: 3.5,
-    distanceText: '3.5 km',
-    provider: 'Imperial Kitchen',
-    providerFullName: 'Imperial Kitchen & Dimsum Thamrin',
-    area: 'Thamrin',
-    address: 'Plaza Thamrin Lantai 3, Jl. MH Thamrin, Jakarta Pusat',
-    deadline: '17:30 WIB',
-    temperatureInfo: 'Siap Konsumsi',
-    category: 'Siap Saji',
-    image: 'https://images.unsplash.com/photo-1496116218417-1a781b1c416c?w=600&q=80',
-    status: 'Terverifikasi',
-    rating: '4.9',
-    reviewCount: 142,
-    estPrice: 'Rp32.000/porsi',
-    totalWeight: '±6.0 kg',
-    hygieneGrade: 'Grade A',
-    storage: 'Steamer Insulasi Hangat',
-    cookTime: 'Hari ini, 13:00 WIB',
-    allergens: ['Udang', 'Ayam', 'Gluten'],
-    certifications: ['Halal MUI'],
-    pic: 'Bpk. Kevin',
-    pickupLocation: 'Pintu Penerimaan Barang Basah Mall',
-  },
-];
+function formatDeadline(dateStr?: string): string {
+  if (!dateStr) return '-';
+  const dt = new Date(dateStr);
+  if (Number.isNaN(dt.getTime())) return dateStr;
+  return (
+    dt.toLocaleString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZoneName: 'short',
+    })
+  );
+}
 
-const INITIAL_CLAIMS: ClaimItem[] = [
-  {
-    id: '#CLM-8801',
-    batchId: '#FB-1042',
-    status: 'siap-ambil',
-    statusLabel: '● Disetujui / Siap Ambil',
-    title: 'Pastry & Croissant Sarapan',
-    provider: 'Dapur Grand Sahid',
-    portion: 25,
-    deadline: '17:00 WIB',
-    hygiene: 'Grade A',
-    distance: '1.2 km',
-    pickupPoint: '📍 Lobby Logistik Pintu Timur',
-    image: 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=400&q=80',
-    hasQr: true,
-    date: 'Hari Ini',
-  },
-  {
-    id: '#CLM-8805',
-    batchId: '#FB-1045',
-    timeAgo: '18 mnt lalu',
-    status: 'pending',
-    statusLabel: '⏳ Menunggu Konfirmasi',
-    title: 'Bento Ayam Panggang Teriyaki',
-    provider: 'Restoran Rasa Nusantara',
-    portion: 30,
-    deadline: '20:00 WIB',
-    temperature: 'Suhu Ruang',
-    distance: '2.4 km',
-    note: 'Menunggu verifikasi dapur donatur',
-    image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400&q=80',
-    canCancel: true,
-    date: 'Hari Ini',
-  },
-  {
-    id: '#CLM-8798',
-    batchId: '#FB-1039',
-    distributedBadge: 'Tersalur 12 KK',
-    status: 'selesai',
-    statusLabel: '✓ Selesai Diterima',
-    title: 'Buah Segar & Salad Sehat',
-    provider: 'Hotel Borobudur Kitchen',
-    portion: 15,
-    volunteer: 'Relawan: Budi S.',
-    co2Saved: '-18.5 kg CO₂e',
-    receivedTime: 'Diterima 14:15',
-    receiptNo: '🧾 BA Serah Terima #BA-0922',
-    image: 'https://images.unsplash.com/photo-1610832958506-aa56368176cf?w=400&q=80',
-    date: 'Hari Ini',
-  },
-  {
-    id: '#CLM-8782',
-    batchId: '#FB-1033',
-    status: 'dibatalkan',
-    statusLabel: '⊗ Dibatalkan',
-    title: 'Sup Sayur & Menu Prasmanan',
-    provider: 'Catering Berkah Jaya • 40 Porsi',
-    portion: 40,
-    cancelType: 'Batal Otomatis',
-    reason: 'Melewati batas waktu aman konsumsi (safety threshold).',
-    closedTime: 'Ditutup 11:30 WIB',
-    image: 'https://images.unsplash.com/photo-1555244162-803834f70033?w=400&q=80',
-    date: 'Hari Ini',
-  },
-];
+function mapFoodToSurplus(batch: FoodBatch): SurplusItem {
+  const isMatang = batch.kategori === 'makanan_matang';
+  const providerName = batch.penyedia?.name || 'Mitra Penyedia';
+  const providerAddress = batch.penyedia?.address?.trim() || '';
 
-const INITIAL_ACCOUNT: PengelolaAccount = {
-  institutionName: 'Yayasan Berkah Pangan',
-  picName: 'Siti Rahmawati',
-  officialEmail: 'koordinator@berkahpangan.com',
-  phone: '+62 813-2244-8890',
-  address: 'Jl. Kramat Raya No. 45, Kwitang, Senen, Jakarta Pusat 10420',
-  dailyCapacity: '60 Porsi / Hari',
-  description: 'Lembaga nirlaba yang berfokus mendistribusikan makanan layak santap kepada komunitas dhuafa, panti asuhan, dan pekerja informal di Jakarta Pusat.',
-  institutionId: 'YBP-JKT-042',
-  lastUpdated: '12 Apr 2025',
-};
+  return {
+    id: String(batch.id),
+    code: `FRS-${String(batch.id).padStart(5, '0')}`,
+    batchId: `#FB-${String(batch.id).padStart(4, '0')}`,
+    partnerType: 'Restoran',
+    title: batch.nama,
+    distance: 0,
+    distanceText: providerAddress.split(',')[0] || 'Area Mitra',
+    provider: providerName,
+    providerFullName: providerName,
+    area: providerAddress.split(',')[0] || 'Lokasi Mitra',
+    address: providerAddress,
+    latitude: batch.penyedia?.latitude ?? null,
+    longitude: batch.penyedia?.longitude ?? null,
+    deadline: formatDeadline(batch.pickup_deadline),
+    temperatureInfo: batch.description,
+    category: isMatang ? 'Makanan Matang' : 'Bahan Mentah',
+    image: resolveStorageUrl(batch.foto_url || batch.foto_makanan),
+    status: 'Terverifikasi',
+    estPrice: 'Gratis (Donasi)',
+    totalWeight: `${Number(batch.berat)} kg`,
+    hygieneGrade: 'Terverifikasi',
+    storage: isMatang ? 'Makanan Matang' : 'Bahan Mentah',
+    cookTime: batch.source_waste,
+    allergens: [],
+    certifications: ['Layak Konsumsi'],
+    pic: batch.penyedia?.phone_number || '',
+  };
+}
+
+function mapClaimStatus(status: FoodClaim['status']): {
+  status: ClaimStatus;
+  label: string;
+} {
+  switch (status) {
+    case 'COMPLETED':
+      return { status: 'selesai', label: 'Selesai Diterima' };
+    case 'CANCELLED':
+    case 'REJECTED':
+      return { status: 'dibatalkan', label: 'Dibatalkan' };
+    case 'PENDING':
+      return { status: 'pending', label: 'Menunggu Konfirmasi' };
+    case 'APPROVED':
+    default:
+      return { status: 'siap-ambil', label: 'Siap Diambil' };
+  }
+}
+
+function mapBackendClaim(claim: FoodClaim): ClaimItem {
+  const mapped = mapClaimStatus(claim.status);
+  const batch = claim.food_batch;
+  const created = new Date(claim.created_at);
+  const now = new Date();
+  const isToday =
+    !Number.isNaN(created.getTime()) &&
+    created.toDateString() === now.toDateString();
+
+  const proofSource = claim.bukti_url || claim.bukti_foto_penerimaan;
+
+  return {
+    id: String(claim.id),
+    batchId: `#FB-${String(claim.food_batch_id).padStart(4, '0')}`,
+    timeAgo: Number.isNaN(created.getTime())
+      ? undefined
+      : created.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }),
+    status: mapped.status,
+    statusLabel: mapped.label,
+    title: batch?.nama || `Batch Makanan #${claim.food_batch_id}`,
+    provider: batch?.penyedia?.name || 'Mitra Penyedia',
+    portion: Number(batch?.berat) || 0,
+    deadline: formatDeadline(batch?.pickup_deadline),
+    temperature: batch?.kategori === 'makanan_matang' ? 'Makanan Matang' : 'Bahan Mentah',
+    pickupPoint: batch?.penyedia?.address ? `Lokasi: ${batch.penyedia.address}` : undefined,
+    receivedTime: claim.waktu_pengambilan ? formatDeadline(claim.waktu_pengambilan) : undefined,
+    note: claim.notes || undefined,
+    image: resolveStorageUrl(batch?.foto_url || batch?.foto_makanan),
+    proofUrl: proofSource ? resolveStorageUrl(proofSource) : undefined,
+    canCancel: claim.status !== 'COMPLETED' && claim.status !== 'CANCELLED',
+    date: isToday ? 'Hari Ini' : created.toLocaleDateString('id-ID'),
+    isToday,
+  };
+}
 
 const PengelolaContext = createContext<PengelolaContextType | null>(null);
 
 export function PengelolaProvider({ children }: { children: ReactNode }) {
-  const [surplusList, setSurplusList] = useState<SurplusItem[]>(() => {
-    const saved = localStorage.getItem('foodrescue_pengelola_surplus');
-    return saved ? JSON.parse(saved) : INITIAL_SURPLUS;
-  });
+  const initialSession = getSession();
+  const [surplusList, setSurplusList] = useState<SurplusItem[]>([]);
+  const [loadingSurplus, setLoadingSurplus] = useState<boolean>(true);
+  const [claimsList, setClaimsList] = useState<ClaimItem[]>([]);
+  const [loadingClaims, setLoadingClaims] = useState<boolean>(true);
+  const [selectedCartItem, setSelectedCartItem] = useState<SelectedCartItem | null>(null);
 
-  const [claimsList, setClaimsList] = useState<ClaimItem[]>(() => {
-    const saved = localStorage.getItem('foodrescue_pengelola_claims');
-    return saved ? JSON.parse(saved) : INITIAL_CLAIMS;
+  const [accountData, setAccountData] = useState<PengelolaAccount>({
+    institutionName: initialSession?.name || 'Pengelola Pangan',
+    picName: initialSession?.name || 'Koordinator',
+    officialEmail: initialSession?.email || '',
+    phone: initialSession?.phone_number || '',
+    address: initialSession?.address || '',
+    latitude: initialSession?.latitude ?? null,
+    longitude: initialSession?.longitude ?? null,
+    dailyCapacity: '150',
+    description: initialSession?.description || '',
+    institutionId: initialSession ? `PGL-${initialSession.id}` : 'PGL-001',
+    lastUpdated: new Date().toLocaleDateString('id-ID'),
   });
-
-  const [accountData, setAccountData] = useState<PengelolaAccount>(() => {
-    const saved = localStorage.getItem('foodrescue_pengelola_account');
-    return saved ? JSON.parse(saved) : INITIAL_ACCOUNT;
-  });
-
-  const [selectedCartItem, setSelectedCartItem] = useState<SelectedCartItem | null>(() => {
-    return {
-      surplus: INITIAL_SURPLUS[0],
-      portion: 25,
-    };
-  });
-
-  const [remainingQuota, setRemainingQuota] = useState(45);
-  const totalQuota = 150;
-  const dailyDistributed = 70; // 70 / 115 porsi tersalurkan
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isChatModalOpen, setIsChatModalOpen] = useState(false);
   const [isHotlineModalOpen, setIsHotlineModalOpen] = useState(false);
-
-  useEffect(() => {
-    localStorage.setItem('foodrescue_pengelola_surplus', JSON.stringify(surplusList));
-  }, [surplusList]);
-
-  useEffect(() => {
-    localStorage.setItem('foodrescue_pengelola_claims', JSON.stringify(claimsList));
-  }, [claimsList]);
-
-  useEffect(() => {
-    localStorage.setItem('foodrescue_pengelola_account', JSON.stringify(accountData));
-  }, [accountData]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -419,106 +247,126 @@ export function PengelolaProvider({ children }: { children: ReactNode }) {
     }, 3500);
   };
 
+  const refreshData = useCallback(async () => {
+    setLoadingSurplus(true);
+    setLoadingClaims(true);
+
+    const [foodsRes, claimsRes] = await Promise.allSettled([
+      foodBatchService.getAvailableFoods(),
+      claimService.getMyClaims(),
+    ]);
+
+    if (foodsRes.status === 'fulfilled') {
+      const mappedFoods = foodsRes.value.map(mapFoodToSurplus);
+      setSurplusList(mappedFoods);
+      setSelectedCartItem((prev) => {
+        if (!prev) return null;
+        const stillAvailable = mappedFoods.find((f) => f.id === prev.surplus.id);
+        return stillAvailable ? { surplus: stillAvailable } : null;
+      });
+    }
+    setLoadingSurplus(false);
+
+    if (claimsRes.status === 'fulfilled') {
+      setClaimsList(claimsRes.value.map(mapBackendClaim));
+    }
+    setLoadingClaims(false);
+  }, []);
+
+  useEffect(() => {
+    refreshData();
+    fetchCurrentUser().then((session) => {
+      if (session) {
+        setAccountData((prev) => ({
+          ...prev,
+          institutionName: session.name,
+          picName: session.name,
+          officialEmail: session.email,
+          phone: session.phone_number || prev.phone,
+          address: session.address || prev.address,
+          latitude: session.latitude ?? prev.latitude,
+          longitude: session.longitude ?? prev.longitude,
+          description: session.description || prev.description,
+          institutionId: `PGL-${session.id}`,
+        }));
+      }
+    });
+  }, [refreshData]);
+
+
   const updateAccount = (data: Partial<PengelolaAccount>) => {
-    setAccountData(prev => ({ ...prev, ...data }));
+    setAccountData((prev) => ({ ...prev, ...data }));
   };
 
-  const createClaim = (surplus: SurplusItem, portion: number): { success: boolean; message?: string } => {
-    if (portion > remainingQuota) {
-      return { success: false, message: `Alokasi (${portion} porsi) melebihi sisa kuota harian (${remainingQuota} porsi).` };
-    }
-    if (portion > surplus.portion) {
-      return { success: false, message: `Porsi yang diminta (${portion}) melebihi stok donasi yang tersedia (${surplus.portion}).` };
-    }
+  const createClaim = async (
+    surplus: SurplusItem,
+    notes?: string
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const response = await claimService.claimFood({
+        food_batch_id: Number(surplus.id),
+        notes,
+      });
 
-    const newClaimId = `#CLM-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newClaim: ClaimItem = {
-      id: newClaimId,
-      batchId: surplus.batchId,
-      timeAgo: 'Baru saja',
-      status: 'pending',
-      statusLabel: '⏳ Menunggu Konfirmasi',
-      title: surplus.title,
-      provider: surplus.provider,
-      portion: portion,
-      deadline: surplus.deadline,
-      temperature: surplus.storage,
-      distance: surplus.distanceText,
-      note: 'Menunggu verifikasi dapur donatur',
-      image: surplus.image,
-      canCancel: true,
-      hasQr: true,
-      date: 'Hari Ini',
-    };
-
-    setClaimsList(prev => [newClaim, ...prev]);
-
-    // Update surplus portion
-    setSurplusList(prev => prev.map(item => {
-      if (item.id === surplus.id) {
-        const newPortion = Math.max(0, item.portion - portion);
-        return { ...item, portion: newPortion };
-      }
-      return item;
-    }));
-
-    // Update remaining quota
-    setRemainingQuota(prev => Math.max(0, prev - portion));
-
-    // Clear cart or update if same surplus
-    if (selectedCartItem && selectedCartItem.surplus.id === surplus.id) {
       setSelectedCartItem(null);
+      await refreshData();
+      showToast(response.message || 'Klaim berhasil dibuat');
+      return { success: true };
+    } catch (err) {
+      const msg = extractApiError(err, 'Gagal mengajukan klaim makanan.');
+      return { success: false, message: msg };
     }
-
-    showToast('Klaim berhasil dibuat');
-    return { success: true };
   };
 
-  const cancelClaim = (id: string) => {
-    const claim = claimsList.find(c => c.id === id);
-    if (!claim) return;
+  const completeClaim = async (
+    id: string,
+    file: File
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const formData = new FormData();
+      formData.append('bukti_foto', file);
 
-    setClaimsList(prev => prev.map(c => {
-      if (c.id === id) {
-        return {
-          ...c,
-          status: 'dibatalkan',
-          statusLabel: '⊗ Dibatalkan',
-          cancelType: 'Dibatalkan Pengelola',
-          reason: 'Dibatalkan oleh pihak yayasan / posko',
-          closedTime: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB',
-          canCancel: false,
-        };
-      }
-      return c;
-    }));
+      const response = await claimService.completeClaim(id, formData);
+      await refreshData();
+      showToast(response.message || 'Pengambilan makanan berhasil diselesaikan!');
+      return { success: true };
+    } catch (err) {
+      const msg = extractApiError(err, 'Gagal mengunggah bukti pengambilan.');
+      showToast(msg);
+      return { success: false, message: msg };
+    }
+  };
 
-    // Restore surplus portion and quota
-    setRemainingQuota(prev => Math.min(totalQuota, prev + claim.portion));
-    setSurplusList(prev => prev.map(item => {
-      if (item.title === claim.title) {
-        return { ...item, portion: item.portion + claim.portion };
-      }
-      return item;
-    }));
-
-    showToast(`Klaim ${id} berhasil dibatalkan`);
+  const cancelClaim = async (
+    id: string
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const response = await claimService.cancelClaim(id);
+      await refreshData();
+      showToast(response.message || `Klaim #${id} berhasil dibatalkan`);
+      return { success: true };
+    } catch (err) {
+      const msg = extractApiError(err, 'Gagal membatalkan klaim.');
+      showToast(msg);
+      return { success: false, message: msg };
+    }
   };
 
   return (
     <PengelolaContext.Provider
       value={{
         surplusList,
+        loadingSurplus,
         selectedCartItem,
         setSelectedCartItem,
         claimsList,
+        loadingClaims,
         accountData,
         updateAccount,
+        refreshData,
         createClaim,
+        completeClaim,
         cancelClaim,
-        remainingQuota,
-        totalQuota,
-        dailyDistributed,
         toastMessage,
         showToast,
         isChatModalOpen,
@@ -537,4 +385,3 @@ export function usePengelola() {
   if (!ctx) throw new Error('usePengelola must be used within PengelolaProvider');
   return ctx;
 }
-

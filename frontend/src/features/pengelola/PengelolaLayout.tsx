@@ -1,36 +1,34 @@
-import React, { useState } from 'react';
-import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Outlet, NavLink, useLocation, useNavigate, Link } from 'react-router-dom';
 import {
-  Leaf,
   LayoutDashboard,
   HandHeart,
   Settings,
   Headphones,
-  Bell,
+  MessageCircle,
   Menu,
   X,
-  User,
-  ChevronsUpDown,
   CheckCircle2,
   Phone,
-  Send,
-  MessageCircle,
   LogOut,
+  Building2,
+  ChevronRight,
+  MapPin,
 } from 'lucide-react';
 import { PengelolaProvider, usePengelola } from './PengelolaContext';
 import { clearSession } from '../../services/auth';
+import { FoodRescueWordmark } from '../../components/ui/FoodRescueWordmark';
+import { ChatbotModal } from '../../components/chat/ChatbotModal';
+import { ModalShell } from '../../components/ui/ModalShell';
 
 function LayoutInner() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    clearSession();
-    navigate('/login');
-  };
   const {
     accountData,
+    refreshData,
     toastMessage,
     isChatModalOpen,
     setIsChatModalOpen,
@@ -38,364 +36,304 @@ function LayoutInner() {
     setIsHotlineModalOpen,
   } = usePengelola();
 
-  // Chat Dummy State
-  const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'agent'; text: string; time: string }>>([
-    {
-      sender: 'agent',
-      text: 'Halo Siti Rahmawati! Tim Siaga FoodRescue aktif mendampingi posko. Ada yang bisa kami bantu seputar penjemputan atau penerimaan pangan?',
-      time: '14:00',
-    },
-  ]);
-  const [chatInput, setChatInput] = useState('');
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setSidebarOpen(false);
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [sidebarOpen]);
 
-  const handleSendChat = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!chatInput.trim()) return;
-
-    const newMsg = {
-      sender: 'user' as const,
-      text: chatInput,
-      time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-    };
-    setChatMessages(prev => [...prev, newMsg]);
-    setChatInput('');
-
-    setTimeout(() => {
-      setChatMessages(prev => [
-        ...prev,
-        {
-          sender: 'agent',
-          text: 'Pesan Anda telah kami teruskan ke koordinator lapangan posko Kwitang. Mohon tunggu sejenak, tim kami sedang mengecek statusnya.',
-          time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
-    }, 1000);
+  const handleLogout = () => {
+    clearSession();
+    navigate('/login');
   };
 
   const isSurplusActive =
     location.pathname.startsWith('/pengelola/klaim') ||
     location.pathname.startsWith('/pengelola/surplus');
 
-  const SidebarContent = () => (
-    <div className="flex flex-col h-full bg-[#F3F3FB]">
-      {/* Logo */}
+  const initials = accountData.institutionName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('');
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-[#f5f4ed]">
       <div className="px-5 pt-5 pb-4">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#15803D] flex items-center justify-center shrink-0 shadow-xs">
-            <Leaf className="w-5 h-5 text-white stroke-[2.2]" />
-          </div>
+        <Link to="/" className="inline-flex min-h-11 items-center gap-2.5">
           <div>
-            <div className="font-['Plus_Jakarta_Sans',sans-serif] font-bold text-[#15803D] text-base leading-tight">
-              FoodRescue
+            <div className="font-heading text-base font-extrabold leading-tight text-[#0f172a]">
+              <FoodRescueWordmark />
             </div>
-            <div className="text-[9px] font-semibold text-[#94A3B8] tracking-[0.14em] uppercase leading-tight">
-              PENGELOLA PORTAL
-            </div>
+            <div className="text-[11px] font-semibold text-[#475569]">Portal Pengelola</div>
           </div>
-        </div>
+        </Link>
       </div>
 
-      {/* Organization Card */}
-      <div className="mx-3 mb-4 bg-[#EEF0FF] rounded-xl p-3 border border-indigo-100/40 shadow-xs">
-        <div className="flex items-center justify-between">
+      <div className="mx-3 mb-4 rounded-xl border border-[#e6e4dd] bg-white p-3">
+        <div className="flex items-center gap-2.5">
+          <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#ecfdf3] text-[#15803d]">
+            <Building2 className="size-4.5" aria-hidden="true" />
+          </div>
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-bold text-[#0F172A] truncate">
+            <div className="truncate text-sm font-bold text-[#0f172a]">
               {accountData.institutionName}
             </div>
-            <div className="text-[11px] font-semibold text-[#15803D] flex items-center gap-1 mt-0.5">
-              <span>✓</span> Mitra Terverifikasi
-            </div>
+            <div className="truncate text-xs font-medium text-[#166534]">Mitra Terverifikasi</div>
           </div>
-          <ChevronsUpDown className="w-4 h-4 text-[#64748B] shrink-0 ml-1" />
         </div>
       </div>
 
-      {/* Nav */}
-      <nav className="px-3 flex-1 space-y-1">
-        {/* Ringkasan */}
+      <nav aria-label="Menu pengelola" className="flex-1 space-y-1 px-3">
         <NavLink
           to="/pengelola/ringkasan"
           onClick={() => setSidebarOpen(false)}
           className={({ isActive }) =>
-            `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+            `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${
               isActive && !isSurplusActive
-                ? 'bg-[#15803D] text-white shadow-sm font-semibold'
-                : 'text-[#64748B] hover:bg-white hover:text-[#0F172A]'
+                ? 'bg-[#15803d] font-semibold text-white'
+                : 'text-[#475569] hover:bg-white hover:text-[#0f172a]'
             }`
           }
         >
-          <LayoutDashboard className="w-4.5 h-4.5 shrink-0" />
-          <span>Ringkasan</span>
+          <LayoutDashboard className="size-4.5 shrink-0" aria-hidden="true" />
+          <span>Dashboard</span>
         </NavLink>
 
-        {/* Klaim Surplus */}
         <NavLink
           to="/pengelola/klaim"
           onClick={() => setSidebarOpen(false)}
           className={() =>
-            `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+            `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${
               isSurplusActive
-                ? 'bg-[#15803D] text-white shadow-sm font-semibold'
-                : 'text-[#64748B] hover:bg-white hover:text-[#0F172A]'
+                ? 'bg-[#15803d] font-semibold text-white'
+                : 'text-[#475569] hover:bg-white hover:text-[#0f172a]'
             }`
           }
         >
-          <HandHeart className="w-4.5 h-4.5 shrink-0" />
+          <HandHeart className="size-4.5 shrink-0" aria-hidden="true" />
           <span>Klaim Surplus</span>
         </NavLink>
 
-        {/* Pengaturan Akun */}
         <NavLink
           to="/pengelola/pengaturan"
           onClick={() => setSidebarOpen(false)}
           className={({ isActive }) =>
-            `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+            `flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${
               isActive
-                ? 'bg-[#15803D] text-white shadow-sm font-semibold'
-                : 'text-[#64748B] hover:bg-white hover:text-[#0F172A]'
+                ? 'bg-[#15803d] font-semibold text-white'
+                : 'text-[#475569] hover:bg-white hover:text-[#0f172a]'
             }`
           }
         >
-          <Settings className="w-4.5 h-4.5 shrink-0" />
+          <Settings className="size-4.5 shrink-0" aria-hidden="true" />
           <span>Pengaturan Akun</span>
         </NavLink>
 
-        {/* Logout */}
         <button
+          type="button"
           onClick={handleLogout}
-          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-[#64748B] hover:text-rose-600 hover:bg-rose-50 transition-all cursor-pointer"
+          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-[#475569] transition-colors hover:bg-rose-50 hover:text-rose-700"
         >
-          <LogOut className="w-4.5 h-4.5 shrink-0" />
+          <LogOut className="size-4.5 shrink-0" aria-hidden="true" />
           <span>Keluar</span>
         </button>
       </nav>
 
-      {/* Bottom Card */}
-      <div className="p-3 mt-auto">
-        <div className="pt-3 border-t border-[#E5E7EB]">
-          <div className="bg-[#EEF0FF] rounded-xl p-3 border border-indigo-100/50">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#0F172A] mb-2.5">
-              <span className="w-2 h-2 rounded-full bg-[#15803D] inline-block animate-pulse" />
-              <span>Tim Siaga Respons Aktif</span>
-            </div>
-            <button
-              onClick={() => setIsChatModalOpen(true)}
-              className="w-full flex items-center justify-center gap-2 bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold py-2.5 px-3 rounded-xl transition-colors shadow-xs"
-            >
-              <Headphones className="w-4 h-4" />
-              <span>Bantuan & Kendala</span>
-            </button>
+      <div className="mx-3 mt-4 mb-5">
+        <div className="rounded-xl border border-[#e6e4dd] bg-white p-3.5">
+          <div className="flex items-center gap-2">
+            <Headphones className="size-4 text-[#15803d]" aria-hidden="true" />
+            <p className="text-xs font-bold text-[#0f172a]">Bantuan</p>
           </div>
+          <p className="mt-1 mb-3 text-xs leading-relaxed text-[#475569]">
+            Cari panduan untuk memilih donasi atau mengajukan klaim.
+          </p>
+          <button
+            type="button"
+            onClick={() => setIsChatModalOpen(true)}
+            className="rescue-action rescue-action-primary motion-action w-full justify-between text-xs"
+          >
+            <span className="flex items-center gap-1.5">
+              <MessageCircle className="size-4" aria-hidden="true" />
+              <span>Buka Asisten</span>
+            </span>
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </button>
         </div>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[#F8F8FD] flex font-['Inter',sans-serif] text-[#0F172A] antialiased">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex flex-col w-60 bg-[#F3F3FB] border-r border-[#E5E7EB] h-screen sticky top-0 overflow-y-auto shrink-0">
-        <SidebarContent />
+    <div className="flex min-h-screen bg-[#fcfbf8] text-[#0f172a] antialiased">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 overflow-y-auto border-r border-[#e6e4dd] lg:block">
+        {sidebarContent}
       </aside>
 
-      {/* Mobile Drawer */}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div
-            className="absolute inset-0 bg-black/40 backdrop-blur-xs transition-opacity"
-            onClick={() => setSidebarOpen(false)}
-          />
-          <aside className="relative w-64 h-full bg-[#F3F3FB] shadow-2xl overflow-y-auto">
-            <SidebarContent />
+        <div
+          className="fixed inset-0 z-50 lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigasi pengelola"
+        >
+          <div className="absolute inset-0 bg-slate-950/45" onClick={() => setSidebarOpen(false)} />
+          <aside className="motion-enter relative h-full w-64 overflow-y-auto border-r border-[#e6e4dd] shadow-xl">
+            <div className="flex justify-end bg-[#f5f4ed] px-3 pt-3 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                className="inline-flex size-11 items-center justify-center rounded-lg text-[#475569] hover:bg-white"
+                aria-label="Tutup menu"
+              >
+                <X className="size-5" aria-hidden="true" />
+              </button>
+            </div>
+            {sidebarContent}
           </aside>
         </div>
       )}
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Topbar */}
-        <header className="bg-white border-b border-[#E5E7EB] h-16 flex items-center px-4 lg:px-8 gap-4 sticky top-0 z-30">
-          <button
-            className="lg:hidden p-2 rounded-xl text-[#64748B] hover:bg-slate-100"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Buka Menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-
-          {/* Location status */}
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <div className="flex items-center gap-1.5 text-xs text-[#15803D] font-medium">
-              <span>📍</span>
-              <span className="font-semibold text-[#15803D]">Lokasi:</span>
-            </div>
-            <span className="text-xs font-bold text-[#0F172A]">Kwitang</span>
-            <span className="text-xs text-[#CBD5E1]">/</span>
-            <span className="text-xs text-[#64748B] hidden sm:inline">Jakarta Pusat</span>
-            <span className="ml-1 sm:ml-2 text-[11px] font-semibold text-[#15803D] bg-[#DCFCE7] px-2.5 py-0.5 rounded-full whitespace-nowrap">
-              ● Siaga Terima Pangan
-            </span>
-          </div>
-
-          {/* Right section */}
-          <div className="flex items-center gap-3 shrink-0">
-            {/* Bell Icon */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[#e6e4dd] bg-white px-4 lg:px-6">
+          <div className="flex min-w-0 items-center gap-3">
             <button
-              onClick={() => setIsChatModalOpen(true)}
-              className="relative w-9 h-9 rounded-full bg-[#EEF0FF] flex items-center justify-center hover:bg-indigo-100 transition-colors"
-              title="Notifikasi"
+              type="button"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#e6e4dd] px-3 text-xs font-semibold text-[#0f172a] hover:bg-[#f5f4ed] lg:hidden"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Buka menu navigasi"
             >
-              <Bell className="w-4 h-4 text-[#4F46E5]" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#F59E0B] ring-2 ring-white" />
+              <Menu className="size-4.5" aria-hidden="true" />
+              <span>Menu</span>
             </button>
 
-            <div className="w-px h-6 bg-[#E5E7EB]" />
+            <div className="flex min-w-0 items-center gap-2">
+              <MapPin className="hidden size-4 shrink-0 text-[#15803d] sm:block" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-[#0f172a]">
+                  {accountData.institutionName}
+                </p>
+                <p className="hidden truncate text-xs text-[#475569] sm:block">
+                  {accountData.address || 'Alamat posko belum dilengkapi'}
+                </p>
+              </div>
+              <span className="ml-2 hidden items-center gap-1.5 rounded-md bg-[#ecfdf3] px-2.5 py-1 text-[11px] font-semibold text-[#166534] md:inline-flex">
+                <span className="motion-live-dot size-1.5 rounded-full bg-[#15803d]" aria-hidden="true" />
+                <span>Siap Menerima Surplus</span>
+              </span>
+            </div>
+          </div>
 
-            {/* Profile info */}
-            <div className="text-right hidden sm:block">
-              <div className="text-xs font-bold text-[#0F172A] leading-tight">
-                {accountData.picName}
-              </div>
-              <div className="text-[11px] text-[#64748B] leading-tight mt-0.5">
-                Koordinator Penyaluran
-              </div>
+          <div className="flex shrink-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsChatModalOpen(true)}
+              className="motion-action inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#e6e4dd] bg-[#fcfbf8] px-3 text-xs font-semibold text-[#0f172a] hover:bg-[#f5f4ed]"
+            >
+              <MessageCircle className="size-4 text-[#15803d]" aria-hidden="true" />
+              <span className="hidden sm:inline">Asisten</span>
+            </button>
+
+            <div className="hidden text-right sm:block">
+              <p className="text-xs font-bold text-[#0f172a]">{accountData.picName}</p>
+              <p className="text-[11px] font-medium text-[#475569]">Koordinator Penyaluran</p>
             </div>
 
-            {/* Avatar */}
-            <div className="w-8 h-8 rounded-full bg-[#0B3D2E] flex items-center justify-center text-white text-xs font-bold shadow-xs">
-              <User className="w-4 h-4 text-white" />
+            <div className="grid size-9 place-items-center rounded-full bg-[#15803d] text-xs font-bold text-white">
+              {initials || 'PG'}
             </div>
 
             <button
+              type="button"
               onClick={handleLogout}
-              className="p-1.5 rounded-lg text-[#64748B] hover:text-rose-600 hover:bg-rose-50 transition-colors"
-              title="Keluar Akun"
+              className="inline-flex size-11 items-center justify-center rounded-lg text-[#475569] transition-colors hover:bg-rose-50 hover:text-rose-700"
+              aria-label="Keluar akun"
+              title="Keluar akun"
             >
-              <LogOut className="w-4.5 h-4.5" />
+              <LogOut className="size-4.5" aria-hidden="true" />
             </button>
           </div>
         </header>
 
-        {/* Page Content */}
-        <main className="flex-1 overflow-auto p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 overflow-auto p-4 sm:p-6">
           <Outlet />
         </main>
       </div>
 
-      {/* Global Toast */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 bg-[#15803D] text-white px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-2 text-xs sm:text-sm font-semibold border border-emerald-600 animate-bounce">
-          <CheckCircle2 className="w-4.5 h-4.5 text-white shrink-0" />
+        <div
+          role="status"
+          className="motion-enter fixed top-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-[#166534] bg-[#15803d] px-4 py-2.5 text-xs font-semibold text-white shadow-lg sm:text-sm"
+        >
+          <CheckCircle2 className="size-4.5 shrink-0" aria-hidden="true" />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* Chat Tim Siaga / Live Chat Modal */}
-      {isChatModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-[#E5E7EB] flex flex-col h-[520px] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Header */}
-            <div className="p-4 bg-[#15803D] text-white flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center">
-                  <Headphones className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold leading-tight">Tim Siaga FoodRescue</h3>
-                  <p className="text-[11px] text-emerald-100 flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-emerald-300 inline-block" /> Online • Siap Koordinasi
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsChatModalOpen(false)}
-                className="p-1 rounded-lg text-white/80 hover:bg-white/20 hover:text-white transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <ChatbotModal
+        isOpen={isChatModalOpen}
+        onClose={() => setIsChatModalOpen(false)}
+        role="pengelola"
+        userName={accountData.picName || accountData.institutionName}
+        onActionTriggered={(tool) => {
+          if (tool === 'claim_food_batch') {
+            refreshData();
+          }
+        }}
+      />
 
-            {/* Messages */}
-            <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-[#F8F8FD]">
-              {chatMessages.map((msg, i) => (
-                <div
-                  key={i}
-                  className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
-                >
-                  <div
-                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs ${
-                      msg.sender === 'user'
-                        ? 'bg-[#15803D] text-white rounded-br-none'
-                        : 'bg-white text-[#0F172A] border border-[#E5E7EB] shadow-xs rounded-bl-none'
-                    }`}
-                  >
-                    {msg.text}
-                  </div>
-                  <span className="text-[10px] text-[#94A3B8] mt-1 px-1">{msg.time}</span>
-                </div>
-              ))}
-            </div>
-
-            {/* Input */}
-            <form onSubmit={handleSendChat} className="p-3 bg-white border-t border-[#E5E7EB] flex items-center gap-2">
-              <input
-                type="text"
-                value={chatInput}
-                onChange={e => setChatInput(e.target.value)}
-                placeholder="Ketik kendala atau pertanyaan..."
-                className="flex-1 bg-[#F0F2FA] rounded-xl px-3.5 py-2.5 text-xs text-[#0F172A] focus:outline-hidden focus:ring-2 focus:ring-[#15803D]"
-              />
-              <button
-                type="submit"
-                disabled={!chatInput.trim()}
-                className="w-10 h-10 rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-40 text-white flex items-center justify-center transition-colors shrink-0"
-              >
-                <Send className="w-4 h-4" />
-              </button>
-            </form>
+      <ModalShell
+        open={isHotlineModalOpen}
+        onClose={() => setIsHotlineModalOpen(false)}
+        titleId="pengelola-hotline-title"
+        maxWidthClass="max-w-sm"
+      >
+        <div className="space-y-4 text-center">
+          <div className="mx-auto grid size-12 place-items-center rounded-full bg-[#ecfdf3] text-[#15803d]">
+            <Phone className="size-5" aria-hidden="true" />
           </div>
-        </div>
-      )}
-
-      {/* Hotline Modal */}
-      {isHotlineModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-[#E5E7EB] p-6 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-[#DCFCE7] text-[#15803D] flex items-center justify-center mx-auto">
-              <Phone className="w-6 h-6" />
+          <div>
+            <h3 id="pengelola-hotline-title" className="font-heading text-base font-bold text-[#0f172a]">
+              Koordinasi Logistik Darurat
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-[#475569]">
+              Hubungi nomor koordinator penyaluran atau gunakan Asisten FoodRescue jika terjadi kendala pengambilan di lokasi mitra.
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#e6e4dd] bg-[#fcfbf8] p-3">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#64748b]">
+              Kontak Posko Terdaftar
             </div>
-            <div>
-              <h3 className="text-base font-bold text-[#0F172A]">Hotline Darurat Logistik</h3>
-              <p className="text-xs text-[#64748B] mt-1">
-                Layanan panggilan langsung untuk hambatan penjemputan kritis armada posko.
-              </p>
-            </div>
-            <div className="bg-[#F0F2FA] rounded-xl p-3">
-              <div className="text-[10px] uppercase font-bold text-[#64748B] tracking-wider">
-                Nomor Siaga Bebas Pulsa
-              </div>
-              <div className="text-xl font-extrabold text-[#15803D] font-mono mt-0.5">
-                0800-1-RESCUE
-              </div>
-              <div className="text-[11px] text-gray-500 mt-1">(0800-1-737283)</div>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setIsHotlineModalOpen(false)}
-                className="flex-1 bg-[#F0F2FA] hover:bg-slate-200 text-[#0F172A] font-semibold text-xs py-2.5 rounded-xl transition-colors"
-              >
-                Tutup
-              </button>
-              <a
-                href="tel:08001737283"
-                className="flex-1 bg-[#15803D] hover:bg-[#166534] text-white font-bold text-xs py-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5"
-              >
-                <Phone className="w-3.5 h-3.5" /> Panggil
-              </a>
+            <div className="mt-1 font-mono text-base font-bold text-[#0f172a]">
+              {accountData.phone || 'Belum ada nomor kontak'}
             </div>
           </div>
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsHotlineModalOpen(false)}
+              className="rescue-action rescue-action-secondary flex-1 text-xs"
+            >
+              Tutup
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsHotlineModalOpen(false);
+                setIsChatModalOpen(true);
+              }}
+              className="rescue-action rescue-action-primary motion-action flex-1 text-xs"
+            >
+              Buka Asisten
+            </button>
+          </div>
         </div>
-      )}
+      </ModalShell>
     </div>
   );
 }
@@ -407,5 +345,5 @@ export function PengelolaLayout() {
     </PengelolaProvider>
   );
 }
-export default PengelolaLayout;
 
+export default PengelolaLayout;

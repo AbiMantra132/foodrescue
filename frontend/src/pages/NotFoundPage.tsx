@@ -1,18 +1,20 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
-import { Button } from '../components/ui/Button';
 
 export function NotFoundPage() {
   return (
-    <div style={{ textAlign: 'center', padding: '120px 24px' }}>
-      <h1 style={{ fontSize: '72px', color: 'var(--color-primary)', fontWeight: 700 }}>404</h1>
-      <h2 style={{ fontSize: '28px', margin: '16px 0 24px', color: 'var(--color-text-main)' }}>Page not found</h2>
-      <p style={{ color: 'var(--color-text-muted)', marginBottom: '32px' }}>
-        The page you are looking for doesn't exist or has been moved.
+    <main className="flex min-h-[70vh] flex-col items-center justify-center bg-[#fcfbf8] px-6 py-24 text-center">
+      <p className="font-mono text-sm font-bold tracking-widest text-[#15803d]">404</p>
+      <h1 className="font-heading mt-3 text-3xl font-extrabold tracking-tight text-[#0f172a] sm:text-4xl">
+        Halaman tidak ditemukan
+      </h1>
+      <p className="mt-3 max-w-md text-sm text-[#475569]">
+        Periksa kembali alamat halaman yang Anda tuju atau kembali ke beranda FoodRescue.
       </p>
-      <Link to="/">
-        <Button variant="primary">Return Home</Button>
+      <Link to="/" className="rescue-action rescue-action-primary motion-action mt-8">
+        Kembali ke beranda
       </Link>
-    </div>
+    </main>
   );
 }
+
+export default NotFoundPage;
