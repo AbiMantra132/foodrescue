@@ -1,0 +1,8 @@
+{
+  "name": "foodrescue-mongo-bridge",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "mongodb": "^6.15.0"
+  }
+}
